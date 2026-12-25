@@ -74,7 +74,8 @@ body.dialog-open .app{transform:scale(.94);border-radius:28px;overflow:hidden;ba
 .item .pin{width:14px;height:14px;color:var(--muted);flex:none}
 .side-foot{display:flex;flex-direction:column;gap:8px;padding-top:12px}
 .user{display:flex;align-items:center;gap:10px;font-weight:500;padding:0 4px}
-.avatar{width:32px;height:32px;border-radius:999px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.avatar{position:relative;overflow:hidden;width:32px;height:32px;border-radius:999px;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .foot-actions{display:flex;align-items:center;justify-content:space-between;gap:4px;background:var(--bg);border-radius:999px;padding:4px}
 .foot-actions .icon-btn{width:40px;height:40px;flex:1}
 
@@ -618,51 +619,52 @@ const modelLogoBrands = {
   google:{slug:"google",mark:"G",color:"#4285f4"},
   meta:{slug:"meta",mark:"M",color:"#0866ff"},
   deepseek:{slug:"deepseek",mark:"D",color:"#4d6bfe"},
-  mistral:{slug:"mistral",mark:"M",color:"#ff7000"},
+  mistral:{slug:"mistralai",domain:"mistral.ai",mark:"M",color:"#ff7000"},
   alibaba:{slug:"alibabacloud",mark:"Q",color:"#f36f21"},
   x:{slug:"x",mark:"X",color:"#18181b"},
   perplexity:{slug:"perplexity",mark:"P",color:"#20808d"},
-  cohere:{slug:"cohere",mark:"C",color:"#39594d"},
-  microsoft:{slug:"microsoft",mark:"M",color:"#00a4ef"},
-  amazon:{slug:"amazon",mark:"a",color:"#ff9900"},
+  cohere:{domain:"cohere.com",mark:"C",color:"#39594d"},
+  microsoft:{domain:"microsoft.com",mark:"M",color:"#00a4ef"},
+  amazon:{domain:"amazon.com",mark:"a",color:"#ff9900"},
   nvidia:{slug:"nvidia",mark:"N",color:"#76b900"},
-  groq:{slug:"groq",mark:"G",color:"#f55036"},
+  groq:{domain:"groq.com",mark:"G",color:"#f55036"},
   openrouter:{slug:"openrouter",mark:"O",color:"#6366f1"},
-  coarena:{mark:"CA",color:"#6d5ce8"},
-  moonshot:{slug:"moonshot",mark:"K",color:"#4356ff"},
-  zhipu:{mark:"Z",color:"#2563eb"},
-  tencent:{slug:"tencent",mark:"T",color:"#0052d9"},
-  subquadratic:{mark:"SQ",color:"#168a70"},
-  "prime-intellect":{mark:"PI",color:"#6c4ce3"},
+  coarena:{domain:"coarena.ai",mark:"CA",color:"#6d5ce8"},
+  moonshot:{slug:"moonshot",domain:"kimi.com",mark:"K",color:"#4356ff"},
+  zhipu:{domain:"zhipuai.cn",mark:"Z",color:"#2563eb"},
+  "01-ai":{domain:"01.ai",mark:"01",color:"#6d5ce8"},
+  tencent:{domain:"tencent.com",mark:"T",color:"#0052d9"},
+  subquadratic:{domain:"subquadratic.ai",mark:"SQ",color:"#168a70"},
+  "prime-intellect":{domain:"primeintellect.ai",mark:"PI",color:"#6c4ce3"},
   "nex-agi":{mark:"NX",color:"#2684ff"},
   juice:{mark:"J",color:"#e84d9b"},
   scaledown:{mark:"SD",color:"#12a89d"},
   "tngtech":{mark:"T",color:"#1677ff"},
-  minimax:{slug:"minimax",mark:"M",color:"#5b5bd6"},
-  baidu:{slug:"baidu",mark:"B",color:"#2932e1"},
-  ai21:{mark:"AI21",color:"#3478f6"},
+  minimax:{slug:"minimax",domain:"minimax.io",mark:"M",color:"#5b5bd6"},
+  baidu:{slug:"baidu",domain:"baidu.com",mark:"B",color:"#2932e1"},
+  ai21:{domain:"ai21.com",mark:"AI21",color:"#3478f6"},
   snowflake:{slug:"snowflake",mark:"S",color:"#29b5e8"},
   databricks:{slug:"databricks",mark:"D",color:"#ff3621"},
-  ibm:{slug:"ibm",mark:"IBM",color:"#1261fe"},
-  inflection:{mark:"I",color:"#7357ff"},
-  writer:{mark:"W",color:"#7434e8"},
-  "arcee-ai":{mark:"A",color:"#21a179"},
+  ibm:{domain:"ibm.com",mark:"IBM",color:"#1261fe"},
+  inflection:{domain:"inflection.ai",mark:"I",color:"#7357ff"},
+  writer:{domain:"writer.com",mark:"W",color:"#7434e8"},
+  "arcee-ai":{domain:"arcee.ai",mark:"A",color:"#21a179"},
   "cognitivecomputations":{mark:"CC",color:"#a855f7"},
   "sao10k":{mark:"S",color:"#dc2626"},
   teknium:{mark:"T",color:"#14b8a6"},
-  nousresearch:{mark:"N",color:"#334155"},
-  allenai:{slug:"allenai",mark:"AI2",color:"#1769aa"},
-  "stepfun-ai":{mark:"S",color:"#ff6b35"},
-  upstage:{mark:"U",color:"#4f46e5"},
-  reka:{mark:"R",color:"#25a18e"},
+  nousresearch:{domain:"nousresearch.com",mark:"N",color:"#334155"},
+  allenai:{domain:"allenai.org",mark:"AI2",color:"#1769aa"},
+  "stepfun-ai":{domain:"stepfun.com",mark:"S",color:"#ff6b35"},
+  upstage:{domain:"upstage.ai",mark:"U",color:"#4f46e5"},
+  reka:{domain:"reka.ai",mark:"R",color:"#25a18e"},
   gryphe:{mark:"G",color:"#8b5cf6"},
   undi95:{mark:"U",color:"#0f766e"}
 };
-const modelVendorAliases={"meta-llama":"meta","meta":"meta","mistralai":"mistral","mistral":"mistral","qwen":"alibaba","alibaba":"alibaba","x-ai":"x","xai":"x","moonshotai":"moonshot","kimi":"moonshot","01-ai":"zhipu","zhipuai":"zhipu","gpt":"openai","cohere":"cohere","google":"google","anthropic":"anthropic","openai":"openai","deepseek":"deepseek","perplexity":"perplexity","microsoft":"microsoft","amazon":"amazon","nvidia":"nvidia","groq":"groq","openrouter":"openrouter"};
+const modelVendorAliases={"meta-llama":"meta","meta":"meta","mistralai":"mistral","mistral":"mistral","qwen":"alibaba","alibaba":"alibaba","x-ai":"x","xai":"x","moonshotai":"moonshot","kimi":"moonshot","01-ai":"01-ai","z-ai":"zhipu","zhipuai":"zhipu","gpt":"openai","cohere":"cohere","google":"google","anthropic":"anthropic","openai":"openai","deepseek":"deepseek","perplexity":"perplexity","microsoft":"microsoft","amazon":"amazon","nvidia":"nvidia","groq":"groq","openrouter":"openrouter"};
 function modelVendor(id){
   const key=String(id||"").toLowerCase(),prefix=key.includes("/")?key.split("/")[0]:"";
   if(modelVendorAliases[prefix])return modelVendorAliases[prefix];
-  const match=key.match(/claude|anthropic|gpt|openai|gemini|gemma|google|llama|meta|deepseek|mistral|mixtral|qwen|alibaba|grok|xai|perplexity|command|cohere|phi|microsoft|nova|amazon|nemotron|nvidia|groq|kimi|moonshot|glm|zhipu/);
+  const match=key.match(/claude|anthropic|gpt|openai|gemini|gemma|google|llama|meta|deepseek|mistral|mixtral|qwen|alibaba|grok|xai|perplexity|command|cohere|phi|microsoft|nova|amazon|nemotron|nvidia|groq|kimi|moonshot|glm|zhipu|01-ai/);
   if(match)return modelVendorAliases[match[0]]||({claude:"anthropic",gemini:"google",gemma:"google",llama:"meta",mixtral:"mistral",grok:"x",command:"cohere",phi:"microsoft",nova:"amazon",nemotron:"nvidia",kimi:"moonshot",glm:"zhipu"}[match[0]]||"openrouter");
   if(prefix)return prefix.replace(/[^a-z0-9-]/g,"");
   return provider==="coarena"?"coarena":provider==="groq"?"groq":"openrouter";
@@ -674,9 +676,14 @@ function modelLogo(id){
   if(brand.symbol){
     const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.classList.add("provider-mark");svg.setAttribute("viewBox","0 0 24 24");
     const use=document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#"+brand.symbol);svg.appendChild(use);fallback.replaceWith(svg);
-  }else if(brand.slug){
-    const image=new Image();image.alt="";image.loading="lazy";image.src="https://cdn.simpleicons.org/"+brand.slug+"/"+brand.color.slice(1);
-    image.onload=()=>{fallback.hidden=true;};image.onerror=()=>image.remove();logo.appendChild(image);
+  }else if(brand.slug||brand.domain){
+    const sources=[];
+    if(brand.slug)sources.push("https://cdn.simpleicons.org/"+encodeURIComponent(brand.slug)+"/FFFFFF");
+    if(brand.domain)sources.push("https://www.google.com/s2/favicons?domain="+encodeURIComponent(brand.domain)+"&sz=64");
+    const image=new Image();image.alt="";let sourceIndex=0;
+    image.onload=()=>{fallback.hidden=true;};
+    image.onerror=()=>{sourceIndex++;if(sourceIndex<sources.length)image.src=sources[sourceIndex];else image.remove();};
+    logo.appendChild(image);image.src=sources[0];
   }
   return logo;
 }
@@ -2021,7 +2028,11 @@ const emailLinkStorageKey="corpsai_email_for_signin";
 let user=null,firebaseAuth=null,authInitError=null,authReady=Promise.resolve(),emailLinkMode=false;
 function renderUser(){
   const u=$("userinfo"),name=user?.displayName||user?.email?.split("@")[0]||"Utilisateur";
-  const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=user?Array.from(name)[0].toUpperCase():"?";
+  const avatar=document.createElement("span"),initial=document.createElement("span");
+  avatar.className="avatar";initial.textContent=user?Array.from(name)[0].toUpperCase():"?";avatar.appendChild(initial);
+  if(typeof user?.photoURL==="string"&&/^https:\/\//i.test(user.photoURL)){
+    const image=new Image();image.alt="";image.onload=()=>{initial.hidden=true;};image.onerror=()=>image.remove();image.src=user.photoURL;avatar.appendChild(image);
+  }
   u.replaceChildren(avatar,document.createTextNode(user?name:"Non connecté"));
   u.title=user?.email||"";
 }
