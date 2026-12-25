@@ -452,11 +452,12 @@ textarea::placeholder{color:var(--muted)}
       <span class="brand">Corps IA</span>
       <button class="icon-btn" id="close" aria-label="Masquer le panneau"><i data-lucide="x"></i></button>
     </div>
+    <button class="arch-btn" id="chatsearchbtn" type="button" aria-expanded="false" aria-controls="chatsearch"><i data-lucide="messages-square"></i>Rechercher des discussions</button>
     <button class="arch-btn" id="searchbtn" type="button"><i data-lucide="search"></i>Recherche globale</button>
     <button class="arch-btn project-btn" id="projectsbtn" type="button"><i data-lucide="folder-kanban"></i>Projets</button>
     <button class="arch-btn" id="archbtn" type="button"><i data-lucide="archive"></i>Archives</button>
     <button class="new" id="new"><i data-lucide="plus"></i>Nouvelle discussion</button>
-    <label class="search"><i data-lucide="search"></i><input id="q" type="search" placeholder="Rechercher" autocomplete="off"></label>
+    <label class="search" id="chatsearch" hidden><i data-lucide="search"></i><input id="q" type="search" placeholder="Titre ou message" autocomplete="off"></label>
     <div class="list" id="list"></div>
     <div class="side-foot">
       <div class="user" id="userinfo"><span class="avatar">S</span>Samuel</div>
@@ -1103,6 +1104,13 @@ $("clear").onclick = async ()=>{
   if(!chats.length) return;
   if(!await modal({title:"Effacer tout l’historique ?", text:"Toutes les discussions seront supprimées.", ok:"Tout effacer", danger:true})) return;
   chats = []; current = null; eph = false; save(); renderList(); renderThread();
+};
+$("chatsearchbtn").onclick = ()=>{
+  const field=$("chatsearch"),input=$("q"),isOpening=field.hidden;
+  field.hidden=!isOpening;
+  $("chatsearchbtn").setAttribute("aria-expanded",String(isOpening));
+  if(isOpening) input.focus();
+  else{input.value="";renderList();}
 };
 $("q").oninput = renderList;
 
