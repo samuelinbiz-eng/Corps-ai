@@ -477,7 +477,6 @@ textarea::placeholder{color:var(--muted)}
         <button class="icon-btn" id="authbtn" aria-label="Compte" title="Compte"><i data-lucide="user"></i></button>
         <button class="icon-btn" id="tarifsbtn" aria-label="Tarifs" title="Tarifs"><i data-lucide="credit-card"></i></button>
         <button class="icon-btn" id="clear" aria-label="Effacer l’historique"><i data-lucide="trash-2"></i></button>
-        <button class="icon-btn" id="keybtn" aria-label="Clé API CoArena"><i data-lucide="key-round"></i></button>
         <button class="icon-btn" id="theme" aria-label="Changer de thème"><i data-lucide="moon"></i></button>
       </div>
     </div>
@@ -496,7 +495,7 @@ textarea::placeholder{color:var(--muted)}
           <div class="model">
             <button class="model-btn" id="modelbtn" type="button"><span class="model-logo" id="selectedModelLogo" aria-hidden="true"></span><span id="modelname">Chargement…</span><i data-lucide="chevron-up"></i></button>
             <div class="menu" id="menu">
-              <div class="menu-head"><select id="provider" aria-label="Fournisseur"><option value="coarena">CoArena</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option></select><button class="icon-btn" id="reload" type="button" aria-label="Recharger les modèles" style="width:36px;height:36px"><i data-lucide="refresh-cw"></i></button></div>
+              <div class="menu-head"><span id="modelstatus">Free · connexion requise</span><button class="icon-btn" id="reload" type="button" aria-label="Actualiser le forfait" title="Actualiser le forfait" style="width:36px;height:36px"><i data-lucide="refresh-cw"></i></button></div>
               <div id="models"></div>
             </div>
           </div>
@@ -507,7 +506,7 @@ textarea::placeholder{color:var(--muted)}
           <button class="icon-btn" type="button" id="mic" aria-label="Saisie vocale" title="Saisie vocale"><i data-lucide="mic"></i></button>
           <button class="send" id="send" type="submit" aria-label="Envoyer" disabled><i data-lucide="arrow-up"></i></button>
         </div>
-        <input type="file" id="file" multiple hidden accept="image/*,.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.jsonc,.html,.htm,.css,.js,.mjs,.cjs,.jsx,.ts,.tsx,.py,.xml,.svg,.sql,.sh,.zsh,.yaml,.yml,.php,.java,.c,.h,.cc,.cpp,.cxx,.hpp,.cs,.rb,.rs,.go,.kt,.kts,.swift,.ps1,.vue,.svelte,.toml,.ini,.env,.bat,.cmd,.log">
+        <input type="file" id="file" multiple hidden accept=".pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.jsonc,.html,.htm,.css,.js,.mjs,.cjs,.jsx,.ts,.tsx,.py,.xml,.svg,.sql,.sh,.zsh,.yaml,.yml,.php,.java,.c,.h,.cc,.cpp,.cxx,.hpp,.cs,.rb,.rs,.go,.kt,.kts,.swift,.ps1,.vue,.svelte,.toml,.ini,.env,.bat,.cmd,.log">
       </div>
     </form>
     <section class="arch" id="arch" aria-label="Archives">
@@ -573,40 +572,31 @@ textarea::placeholder{color:var(--muted)}
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-storage-compat.js"></script>
+<script src="model-catalog.js"></script>
 <script>
-const PROVIDERS = {
-  coarena:{label:"CoArena",base:"https://coarena.ai/api/v1",filter:ids=>{const g=ids.filter(i=>/gpt/i.test(i));return g.length?g:ids;}},
-  openrouter:{label:"OpenRouter",base:"https://openrouter.ai/api/v1",filter:ids=>ids},
-  groq:{label:"Groq",base:"https://api.groq.com/openai/v1",filter:ids=>ids.filter(i=>!/whisper|guard|tts|orpheus|playai|embed/i.test(i)).sort()}
-};
+const AI_GATEWAY_URL="https://us-central1-corpsai.cloudfunctions.net/aiGateway";
+const PLAN_ORDER=["free","standard","pro","ultra"];
+const PLAN_LABELS={free:"Free",standard:"Standard",pro:"Pro",ultra:"Ultra"};
+const PLAN_API_BUDGETS={free:0,standard:900,pro:4500,ultra:10500};
 const $ = id => document.getElementById(id);
 const store = {
   get(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
   set(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 };
-const cleanKey = () => (apiKey || "").trim();
-const baseURL = () => PROVIDERS[provider].base;
 const modelStorageKey = name => "model_" + name;
 function preferenceStorageKey(name){return user?.uid?"account_"+user.uid+"_"+name:name;}
 function getPreference(name){return store.get(preferenceStorageKey(name));}
 function setPreference(name,value){store.set(preferenceStorageKey(name),value);if(user?.uid)queueCloudSync();}
-function saveModel(){ if(model) setPreference(modelStorageKey(provider), model); }
-const authHeaders = (json = true) => {
-  const key = cleanKey();
-  return {
-    ...(json ? {"Content-Type":"application/json"} : {}),
-    ...(key ? {"Authorization":"Bearer " + key} : {})
-  };
-};
+function saveModel(){ if(model) setPreference(modelStorageKey("openrouter"), model); }
 
 let chats = [], projects = [], current = null, pending = [], busy = false, ctrl = null, eph = false;
 let selectedProjectId = null, newChatProjectId = null;
 let firebaseDb=null,firebaseStorage=null,activeCloudUid=null,cloudReadyUid=null,cloudSyncTimer=null,cloudSyncRunning=false,cloudSyncQueued=false,cloudGeneration=0;
 let cloudChatIds=new Set(),cloudChatPaths=new Map(),cloudChatSnapshots=new Map(),cloudProjectIds=new Set(),cloudProjectSnapshots=new Map(),cloudPreferencesSnapshot=null,cloudPendingDeletes=new Set();
 const attachmentUploads=new WeakMap();
-let provider = ["coarena","openrouter","groq"].includes(store.get("provider")) ? store.get("provider") : "coarena";
-let models = [], model = store.get(modelStorageKey(provider)) || (provider === "coarena" ? store.get("model") : "") || "";
-let apiKey = (store.get(provider + "_key") || "").trim();
+let provider = "openrouter";
+let models = [], model = store.get(modelStorageKey(provider)) || store.get("model") || "";
+let userPlan="free",accountUsage=null,accountWallet={weightedTokensAvailable:0,apiBudgetFcfaAvailable:0};
 try{ chats = JSON.parse(store.get("chats") || "[]"); }catch(e){ chats = []; }
 try{ const savedProjects=JSON.parse(store.get("projects")||"[]");projects=Array.isArray(savedProjects)?savedProjects.filter(p=>p&&Number.isInteger(Number(p.id))&&typeof p.name==="string"):[]; }catch(e){ projects=[]; }
 let nextId = chats.reduce((m,c)=>Math.max(m,c.id),0) + 1;
@@ -883,119 +873,86 @@ $("dform").onsubmit = e=>{
 $("dno").onclick = ()=>modalDone && modalDone(null);
 $("dialog").onclick = e=>{ if(e.target===$("dialog") && modalDone) modalDone(null); };
 
-async function openKey(){
-  const v = await modal({
-    title:"Clé API " + PROVIDERS[provider].label,
-    text:"Elle reste dans ce navigateur et n’est envoyée qu’à " + PROVIDERS[provider].label + ".",
-    input:true,
-    type:"password",
-    placeholder:"sk-...",
-    value:cleanKey(),
-    ok:"Enregistrer"
-  });
-  if(v!==null){
-    apiKey = v.trim();
-    store.set(provider + "_key", apiKey);
-    loadModels();
-  }
+const modelNames=Object.fromEntries(CORPSAI_MODEL_CATALOG.map(entry=>[entry.id,entry.name]));
+const modelById=new Map(CORPSAI_MODEL_CATALOG.map(entry=>[entry.id,entry]));
+const isModelAvailable=entry=>PLAN_ORDER.indexOf(userPlan)>=PLAN_ORDER.indexOf(entry.minPlan);
+const formatNumber=value=>new Intl.NumberFormat("fr-FR").format(Math.max(0,Number(value)||0));
+function modelStatusText(){
+  const usage=accountUsage?.find(window=>window.period==="twoHours");
+  if(!user)return"Free · connecte-toi";
+  if(!usage)return(PLAN_LABELS[userPlan]||"Free")+" · quotas indisponibles";
+  return(PLAN_LABELS[userPlan]||"Free")+" · "+formatNumber(usage.usedWeightedTokens+usage.reservedWeightedTokens)+"/"+formatNumber(usage.limit)+" tokens / 2 h";
 }
-
-let modelNames = {};
-let modelLoadId = 0;
-async function loadModels(){
-  const loadId = ++modelLoadId, requestedProvider = provider;
-  saveModel();
-  const btn = $("reload"); btn.classList.add("spin");
-  let loaded = false;
-  const sig = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined;
-  try{
-    const r = await fetch(PROVIDERS[requestedProvider].base + "/models", { headers: authHeaders(false), signal: sig });
-    if(loadId !== modelLoadId) return;
-    if(r.ok){
-      const j = await r.json();
-      if(loadId !== modelLoadId) return;
-      const raw = Array.isArray(j) ? j : (j.data || j.models || []);
-      const list = raw.map(m => {
-        const id = typeof m === "string" ? m : m.id;
-        const name = (typeof m === "object" && m.display_name) ? m.display_name : null;
-        if(id && name) modelNames[id] = name;
-        return id;
-      }).filter(Boolean);
-      const next = PROVIDERS[requestedProvider].filter(list);
-      if(next.length){ models = next; loaded = true; }
-    }
-  }catch(e){}
-  if(loadId !== modelLoadId) return;
-  if(!loaded && !models.length){
-    if(requestedProvider === "openrouter"){
-      models = ["openai/gpt-4o-mini"];
-    }else if(provider === "groq"){
-      models = [];
-    }else{
-      models = ["gpt-6-1-sol","gpt-6-1-terra","gpt-6-2-astra","gpt-6-2-sol","gpt-6-astra","gpt-6-luna"];
-      modelNames = {
-        "gpt-6-1-sol": "GPT-6.1 Sol",
-        "gpt-6-1-terra": "GPT-6.1 Terra",
-        "gpt-6-2-astra": "GPT-6.2 Astra",
-        "gpt-6-2-sol": "GPT-6.2 Sol",
-        "gpt-6-astra": "GPT-6 Astra",
-        "gpt-6-luna": "GPT-6 Luna"
-      };
-    }
+function modelStatusDetails(){
+  const labels={twoHours:"2 h",day:"Jour",week:"Semaine",month:"Mois"};
+  const details=(accountUsage||[]).map(window=>`${labels[window.period]||window.period} : ${formatNumber(window.usedWeightedTokens+window.reservedWeightedTokens)} / ${formatNumber(window.limit)} tokens pondérés`);
+  const month=accountUsage?.find(window=>window.period==="month");
+  if(month)details.push(`Budget API : ${formatNumber(month.usedCostFcfa+month.reservedCostFcfa)} / ${formatNumber(PLAN_API_BUDGETS[userPlan]||0)} FCFA`);
+  if(accountWallet.weightedTokensAvailable>0)details.push(`Recharge : ${formatNumber(accountWallet.weightedTokensAvailable)} tokens pondérés`);
+  if(accountWallet.apiBudgetFcfaAvailable>0)details.push(`Budget de recharge : ${formatNumber(accountWallet.apiBudgetFcfaAvailable)} FCFA`);
+  return details.join("\n")||"Connecte-toi pour voir tes quotas et ton budget API.";
+}
+function loadModels(){
+  models=CORPSAI_MODEL_CATALOG.map(entry=>entry.id);
+  if(!modelById.has(model)||!isModelAvailable(modelById.get(model))){
+    const firstAvailable=CORPSAI_MODEL_CATALOG.find(isModelAvailable);
+    model=firstAvailable?.id||"";
+    saveModel();
   }
-  if(!models.includes(model)) model = models[0] || "";
-  saveModel();
-  btn.classList.remove("spin");
   renderModels();
 }
 function renderModels(){
-  const formatModel = id => {
-    if(modelNames[id]) return modelNames[id];
-    const short = String(id).split("/").pop();
-    return short
-      .replace(/^gpt[-_]?/i, "GPT ")
-      .replace(/[-_]+(\d+(?:[.-]\d+)*)/g, " $1")
-      .replace(/[-_]+/g, " ")
-      .replace(/\b(mini|nano|turbo|chat|preview|latest|instruct|vision)\b/gi, m => m[0].toUpperCase() + m.slice(1).toLowerCase())
-      .replace(/\s+/g, " ")
-      .trim();
-  };
-  const label = model ? formatModel(model) : "Aucun modèle";
-  $("modelname").textContent = label;
-  $("modelbtn").title = model || "Aucun modèle";
+  const label=modelNames[model]||"Aucun modèle";
+  $("modelname").textContent=label;
+  $("modelbtn").title=model||"Aucun modèle";
+  $("modelstatus").textContent=modelStatusText();
+  $("modelstatus").title=modelStatusDetails();
   const selectedLogo=modelLogo(model);selectedLogo.id="selectedModelLogo";$("selectedModelLogo").replaceWith(selectedLogo);
-  const box = $("models"); box.innerHTML = "";
-  if(!models.length){ box.innerHTML = '<div class="none">Aucun modèle trouvé</div>'; return; }
+  const box=$("models");box.innerHTML="";
+  if(!models.length){box.innerHTML='<div class="none">Aucun modèle disponible</div>';return;}
   models.forEach(id=>{
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "opt"+(id===model?" on":"");
-    b.title = id;
-    b.append(modelLogo(id));
-    const name=document.createElement("span");name.className="opt-name";name.textContent=formatModel(id);b.appendChild(name);
-    b.onclick = ()=>{
-      const prev = model;
-      model = id; saveModel(); renderModels(); $("menu").classList.remove("show");
-      if(prev !== id) showToast("Modèle changé : "+(modelNames[id] || formatModel(id)));
+    const entry=modelById.get(id),available=isModelAvailable(entry),button=document.createElement("button");
+    button.type="button";button.className="opt"+(id===model?" on":"")+(available?"":" locked");button.title=id;
+    button.append(modelLogo(id));
+    const name=document.createElement("span");name.className="opt-name";name.textContent=entry.name;button.appendChild(name);
+    if(!available){
+      const lock=document.createElement("span");lock.className="opt-name";lock.textContent="Dès "+PLAN_LABELS[entry.minPlan];lock.style.marginLeft="auto";lock.style.fontSize="11px";lock.style.color="var(--muted)";button.appendChild(lock);
+    }
+    button.onclick=()=>{
+      if(!available){
+        $("menu").classList.remove("show");
+        showToast("Ce modèle nécessite le plan "+PLAN_LABELS[entry.minPlan]+".");
+        openTarifs();return;
+      }
+      const previous=model;model=id;saveModel();renderModels();$("menu").classList.remove("show");
+      if(previous!==id)showToast("Modèle changé : "+entry.name);
     };
-    box.appendChild(b);
+    box.appendChild(button);
   });
+  icons();
 }
-function changeProvider(){
-  setPreference("provider", provider);
-  apiKey = (store.get(provider + "_key") || "").trim();
-  const savedModel=getPreference(modelStorageKey(provider));
-  model = savedModel!==null?savedModel:(!user&&provider==="coarena"?store.get("model"):"")||"";
-  models = []; modelNames = {};
-  $("provider").value = provider;
-  $("keybtn").title = "Clé API " + PROVIDERS[provider].label;
-  $("keybtn").setAttribute("aria-label", $("keybtn").title);
-  renderModels();
-  loadModels();
+async function refreshAccountData(showFailure=true){
+  if(!firebaseAuth?.currentUser){
+    userPlan="free";accountUsage=null;accountWallet={weightedTokensAvailable:0,apiBudgetFcfaAvailable:0};loadModels();return;
+  }
+  const uid=firebaseAuth.currentUser.uid;
+  try{
+    const token=await firebaseAuth.currentUser.getIdToken();
+    const response=await fetch(AI_GATEWAY_URL+"/catalog",{headers:{Authorization:"Bearer "+token}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error?.message||"Le service de quotas n’est pas encore déployé.");
+    if(firebaseAuth.currentUser?.uid!==uid)return;
+    userPlan=PLAN_ORDER.includes(data.plan)?data.plan:"free";
+    accountUsage=Array.isArray(data.usage)?data.usage:null;
+    accountWallet=data.wallet||{weightedTokensAvailable:0,apiBudgetFcfaAvailable:0};
+    loadModels();
+  }catch(error){
+    console.error("Could not load account plan and usage",error);
+    if(showFailure)showToast(error.message||"Impossible de charger le forfait.");
+    userPlan="free";accountUsage=null;loadModels();
+  }
 }
-$("provider").value = provider;
-$("keybtn").title = "Clé API " + PROVIDERS[provider].label;
-$("keybtn").setAttribute("aria-label", $("keybtn").title);
-$("provider").onchange = e=>{ if(busy){e.target.value=provider;showToast("Attends la fin de la réponse avant de changer de fournisseur.");return;} provider=e.target.value;changeProvider(); };
+$("reload").onclick=()=>refreshAccountData();
 
 const groupOf = ts => { const d=(Date.now()-ts)/86400000; return d<1?"Aujourd’hui":d<2?"Hier":"Plus ancien"; };
 function renderList(){
@@ -1234,18 +1191,10 @@ function exportChat(c){
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 async function autoTitle(c){
-  if(busy) return; if(!cleanKey()){ openKey(); return; }
-  const sample = c.msgs.filter(m=>!m.err).slice(0,6).map(m=>(m.r==="user"?"Moi : ":"IA : ")+(m.t||"").slice(0,300)).join("\n");
-  let t = "";
-  try{
-    const r = await fetch(baseURL() + "/chat/completions",{
-      method:"POST", headers:authHeaders(true),
-      body:JSON.stringify({model, stream:false, messages:[{role:"user", content:"Donne un titre très court (4 mots maximum, sans guillemets ni point final) à cette discussion :\n\n"+sample}]})
-    });
-    t = ((await r.json()).choices?.[0]?.message?.content || "").replace(/["«»\n]/g,"").trim().slice(0,40);
-  }catch(e){}
-  if(t){ c.title = t; save(); renderList(); }
-  else modal({title:"Titre impossible", text:"Le titre n’a pas pu être généré. Réessaie dans un moment.", info:true, ok:"Fermer"});
+  if(busy)return;
+  const first=c.msgs.find(message=>message.r==="user")?.t||"";
+  const title=first.replace(/[#*_`[\]()>]/g," ").replace(/\s+/g," ").trim().split(/[.!?\n]/)[0].slice(0,40);
+  if(title){c.title=title;save();renderList();}
 }
 function dupChat(c){
   const n = JSON.parse(JSON.stringify(c)); n.msgs.forEach(m=>delete m.imgs);
@@ -1494,10 +1443,9 @@ function editMsg(i){
 }
 
 const loadScript = src => new Promise((ok,ko)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=ko; document.head.appendChild(s); });
-const asDataURL = f => new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=ko; r.readAsDataURL(f); });
 async function readFile(f){
   const n = f.name.toLowerCase();
-  if(f.type.startsWith("image/")){ if(f.size > 5*1024*1024) throw new Error("image trop lourde (5 Mo max)"); return {name:f.name, image:await asDataURL(f), raw:f}; }
+  if(f.type.startsWith("image/"))throw new Error("Les images ne sont pas prises en charge par les modèles de ce service.");
   let text = "";
   if(n.endsWith(".pdf")){
     if(!window.pdfjsLib){ await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"); pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
@@ -1568,7 +1516,7 @@ async function generate(c){
     const node=document.createElement("div");node.className="ptext markdown";node.innerHTML=renderMarkdown(text);box.insertBefore(node,status);textEl=node;icons();bottom();
   };
   try{
-    if(!cleanKey()){openKey();throw new Error("Ajoute ta clé API "+PROVIDERS[provider].label+" avec l’icône clé.");}
+    if(!firebaseAuth?.currentUser){openAuth();throw new Error("Connecte-toi pour utiliser le service IA sécurisé.");}
     if(!model)throw new Error("Aucun modèle sélectionné. Recharge la liste des modèles.");
     for(let turn=0;turn<MAX_TURNS;turn++){
       setStatus("Réflexion…"); partial=""; textEl=null;
@@ -1645,8 +1593,7 @@ function apiContent(m){
   if(m.r!=="user") return m.t;
   if(m.docs===undefined && m.api!==undefined) return typeof m.api==="string" ? m.api : (m.api[0]?.text || m.t);
   const text = (m.docs ? m.docs+"\n\n" : "") + (m.t || "Analyse ce fichier.");
-  if(!(m.imgs||[]).length) return text;
-  return [{type:"text", text}, ...m.imgs.map(u=>({type:"image_url", image_url:{url:u}}))];
+  return (m.imgs||[]).length?text+"\n\n[Image ignorée : l’analyse d’images n’est pas disponible.]":text;
 }
 
 const MAX_FILE_CHARS = 200000;
@@ -1907,15 +1854,19 @@ function toolIntent(name,args={}){
 }
 
 async function callModel(messages, tools, onEvent, signal){
-  if(!cleanKey()){ openKey(); throw new Error("Ajoute ta clé API "+PROVIDERS[provider].label+" avec l’icône clé."); }
+  if(!firebaseAuth?.currentUser){openAuth();throw new Error("Connecte-toi pour utiliser le service IA sécurisé.");}
   if(!model) throw new Error("Aucun modèle sélectionné. Recharge la liste des modèles.");
+  const account=firebaseAuth.currentUser;
   let r;
-  const body={model,messages,stream:true}; if(tools){body.tools=tools;body.tool_choice="auto";}
-  try{ r = await fetch(baseURL() + "/chat/completions", { method:"POST", signal, headers:authHeaders(true), body:JSON.stringify(body) }); }
-  catch(e){ if(e.name==="AbortError") throw e; throw new Error("Connexion impossible à "+PROVIDERS[provider].label+". Vérifie ta connexion ou ton hébergement."); }
+  const body={model,messages,stream:true};if(tools){body.tools=tools;body.tool_choice="auto";}
+  try{
+    const token=await account.getIdToken();
+    r=await fetch(AI_GATEWAY_URL+"/chat/completions",{method:"POST",signal,headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(body)});
+  }catch(e){if(e.name==="AbortError")throw e;throw new Error("Connexion impossible au service IA sécurisé. Vérifie ta connexion et que Firebase Functions est déployé.");}
   if(!r.ok){
-    const e=new Error(r.status===401?"Clé API refusée (401). Vérifie-la avec l’icône clé.":r.status===402?"Crédits épuisés pour ce modèle (402).":r.status===429?"Limite atteinte (429). Réessaie dans un moment.":"Erreur "+PROVIDERS[provider].label+" ("+r.status+").");
-    e.status=r.status;e.body=await r.text();throw e;
+    const payload=await r.json().catch(()=>({}));
+    const e=new Error(payload.error?.message||(r.status===401?"Reconnecte-toi pour continuer.":r.status===429?"Quota ou limite de requêtes atteint. Réessaie plus tard.":"Erreur du service IA ("+r.status+")."));
+    e.status=r.status;e.body=JSON.stringify(payload);e.code=payload.error?.code;throw e;
   }
   if(!(r.headers.get("content-type")||"").includes("event-stream")){
     const m=(await r.json()).choices?.[0]?.message||{},th=m.reasoning_content||m.reasoning||"",content=typeof m.content==="string"?m.content:"";
@@ -1927,7 +1878,9 @@ async function callModel(messages, tools, onEvent, signal){
   const processLine=line=>{
     if(!line.startsWith("data:"))return;
     const data=line.slice(5).trim();if(!data||data==="[DONE]")return;
-    let delta;try{delta=JSON.parse(data).choices?.[0]?.delta;}catch(e){return;}
+    let payload;try{payload=JSON.parse(data);}catch(e){return;}
+    if(payload.error)throw Object.assign(new Error(payload.error.message||"Erreur du service IA."),{status:payload.error.status,code:payload.error.code,body:data});
+    const delta=payload.choices?.[0]?.delta;
     if(!delta)return;
     const think=delta.reasoning_content||delta.reasoning;if(think){reasoning+=think;onEvent({type:"think",content:think});}
     if(delta.content){content+=delta.content;onEvent({type:"token",content:delta.content});}
@@ -1971,7 +1924,6 @@ $("input").addEventListener("input", sync);
 $("input").addEventListener("keydown", e=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); if(!busy) $("form").requestSubmit(); }});
 $("form").addEventListener("submit", e=>{ e.preventDefault(); if(listening)recognition.stop(); if(busy){ if(ctrl) ctrl.abort(); return; } const v = $("input").value.trim(); if(!v && !pending.length) return; const from = $("input").getBoundingClientRect(); $("input").value = ""; sync(); send(v, from); });
 
-$("keybtn").onclick = openKey;
 $("mic").onclick = toggleMic;
 $("searchbtn").onclick = openGlobalSearch;
 $("globalclose").onclick = closeGlobalSearch;
@@ -2002,7 +1954,6 @@ $("thread").addEventListener("click", e=>{
   w.classList.add("active"); clearTimeout(actTimer); actTimer = setTimeout(()=>w.classList.remove("active"), 4500);
 });
 document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ $("menu").classList.remove("show"); $("imenu").classList.remove("show"); if(viewing)closeViewer();else if($("globalsearch").classList.contains("show"))closeGlobalSearch();else if($("projects").classList.contains("show"))closeProjects();else if($("arch").classList.contains("show"))closeArchives(); if(modalDone) modalDone(null); }});
-$("reload").onclick = loadModels;
 $("new").onclick = fresh;
 $("newtop").onclick = ()=>{
   const b = $("newtop"); b.animate([{transform:"scale(1)"},{transform:"scale(1.32)"},{transform:"scale(.94)"},{transform:"scale(1)"}],{duration:360,easing:"cubic-bezier(.34,1.56,.64,1)"});
@@ -2062,19 +2013,17 @@ function readGuestState(){
   return{chats:guestChats.filter(chat=>!chat.eph),projects:guestProjects};
 }
 function readGuestPreferences(){
-  const guestProvider=store.get("provider");
-  const selectedProvider=["coarena","openrouter","groq"].includes(guestProvider)?guestProvider:"coarena";
-  return{provider:selectedProvider,model:store.get(modelStorageKey(selectedProvider))||(selectedProvider==="coarena"?store.get("model"):"")||"",theme:store.get("theme")||"system"};
+  return{provider:"openrouter",model:store.get(modelStorageKey("openrouter"))||store.get("model")||"",theme:store.get("theme")||"system"};
 }
 function applyAccountPreferences(preferences){
-  provider=["coarena","openrouter","groq"].includes(preferences?.provider)?preferences.provider:"coarena";
+  provider="openrouter";
   model=String(preferences?.model||"");
   setPreference("provider",provider);
   store.set(preferenceStorageKey(modelStorageKey(provider)),model);
   const theme=["dark","light"].includes(preferences?.theme)?preferences.theme:"system";
   store.set(preferenceStorageKey("theme"),theme);
   applyThemePreference(theme);
-  changeProvider();
+  loadModels();
 }
 function restoreGuestData(){
   const guest=readGuestState();chats=guest.chats;projects=guest.projects;
@@ -2088,6 +2037,7 @@ async function handleAuthState(account){
   const uid=account?.uid||null,previousUid=activeCloudUid;
   user=account;renderUser();
   if(!uid){
+    userPlan="free";accountUsage=null;accountWallet={weightedTokensAvailable:0,apiBudgetFcfaAvailable:0};loadModels();
     if(previousUid){
       clearTimeout(cloudSyncTimer);cloudReadyUid=null;activeCloudUid=null;resetCloudTracking();
       restoreGuestData();showToast("Déconnecté · données locales restaurées");
@@ -2125,6 +2075,7 @@ async function handleAuthState(account){
     applyAccountPreferences(cloud.preferences||guestPreferences);
     cloudReadyUid=uid;
     renderList();renderThread();renderProjects();
+    refreshAccountData(false);
     if(importGuest||!cloud.preferences)queueCloudSync(0);
     showToast("Données de ton compte chargées");
   }catch(error){
@@ -2154,7 +2105,7 @@ renderUser();
 async function openAuth(){
   if(firebaseAuth)await authReady;
   const signedIn=!!firebaseAuth?.currentUser;
-  const close=modal({title:"Compte",text:signedIn?"Connecté en tant que "+(firebaseAuth.currentUser.displayName||firebaseAuth.currentUser.email)+". Discussions, projets, fichiers et préférences sont sauvegardés dans ton compte; les clés API restent sur cet appareil.":emailLinkMode?"Confirme la même adresse e-mail que celle à laquelle le lien a été envoyé.":"Inscris-toi ou connecte-toi avec un fournisseur, sans mot de passe par e-mail.",info:true,ok:"Fermer"});
+  const close=modal({title:"Compte",text:signedIn?"Connecté en tant que "+(firebaseAuth.currentUser.displayName||firebaseAuth.currentUser.email)+". Tes discussions, projets, fichiers et préférences sont sauvegardés dans ton compte. Les appels IA passent par une passerelle sécurisée.":emailLinkMode?"Confirme la même adresse e-mail que celle à laquelle le lien a été envoyé.":"Inscris-toi ou connecte-toi avec un fournisseur, sans mot de passe par e-mail.",info:true,ok:"Fermer"});
   $("authpanel").hidden=false;
   $("authlogout").hidden=!signedIn;
   ["authgoogle","authyahoo","authmicrosoft","authdivider"].forEach(id=>$(id).hidden=signedIn||emailLinkMode);
@@ -2240,29 +2191,31 @@ if(firebaseAuth&&firebaseAuth.isSignInWithEmailLink(location.href)){
 }
 
 const PLANS_DATA = [
-  {id:"gratuit", name:"Essai gratuit", price:"0 FCFA", sub:"14 jours", features:["20 000 crédits / 2,5 h","4 modèles","1 000 tokens max"]},
-  {id:"standard", name:"Standard", price:"3 000 FCFA", sub:"2 100 FCFA étudiant", features:["100 000 crédits / 2,5 h","9 modèles","2 000 tokens max"]},
-  {id:"pro", name:"Pro", price:"10 000 FCFA", sub:"7 000 FCFA étudiant", features:["350 000 crédits / 2,5 h","19 modèles","Recherche web","10 000 tokens"]},
-  {id:"premium", name:"Premium", price:"25 000 FCFA", sub:"17 500 FCFA étudiant", features:["900 000 crédits / 2,5 h","21 modèles","Recherche web","Modèles top"]}
+  {id:"free",name:"Free",price:"0 FCFA",sub:"Sans abonnement",features:["10 000 tokens pondérés / 2 h","25 000 / jour · 80 000 / semaine","240 000 / mois · Gemma gratuit"]},
+  {id:"standard",name:"Standard",price:"3 000 FCFA",sub:"Par mois",features:["45 000 tokens pondérés / 2 h","65 000 / jour · 220 000 / semaine","650 000 / mois · budget API 900 FCFA"]},
+  {id:"pro",name:"Pro",price:"15 000 FCFA",sub:"Par mois",features:["130 000 tokens pondérés / 2 h","180 000 / jour · 650 000 / semaine","2 100 000 / mois · budget API 4 500 FCFA"]},
+  {id:"ultra",name:"Ultra",price:"35 000 FCFA",sub:"Par mois",features:["250 000 tokens pondérés / 2 h","320 000 / jour · 1 200 000 / semaine","4 800 000 / mois · budget API 10 500 FCFA"]}
 ];
 async function openTarifs(){
   const cards = [
-    {id:"standard", name:"Standard", desc:"Pour un usage régulier", price:"3 000", period:"FCFA / mois", features:["100 000 crédits / 2,5 h","9 modèles disponibles","2 000 tokens max / message","Support de base"], popular:false},
-    {id:"pro", name:"Pro", desc:"Pour la programmation et les longs documents", price:"10 000", period:"FCFA / mois", features:["350 000 crédits / 2,5 h","19 modèles disponibles","Recherche web","10 000 tokens (génération de site)","Modèles avancés"], popular:true},
-    {id:"premium", name:"Premium", desc:"Pour les tâches complexes", price:"25 000", period:"FCFA / mois", features:["900 000 crédits / 2,5 h","21 modèles (dont top)","Recherche web","Modèles les plus puissants","Priorité"], popular:false}
+    {id:"standard",name:"Standard",desc:"Pour un usage régulier",price:"3 000",period:"FCFA / mois",features:["45 000 tokens pondérés / 2 h","65 000 / jour · 220 000 / semaine","650 000 / mois","Budget API maximal : 900 FCFA"],popular:false},
+    {id:"pro",name:"Pro",desc:"Pour les tâches avancées",price:"15 000",period:"FCFA / mois",features:["130 000 tokens pondérés / 2 h","180 000 / jour · 650 000 / semaine","2 100 000 / mois","Budget API maximal : 4 500 FCFA"],popular:true},
+    {id:"ultra",name:"Ultra",desc:"Pour les tâches les plus complexes",price:"35 000",period:"FCFA / mois",features:["250 000 tokens pondérés / 2 h","320 000 / jour · 1 200 000 / semaine","4 800 000 / mois","Budget API maximal : 10 500 FCFA"],popular:false}
   ];
   const html = `
     <div class="pricing-wrap">
+      <p>Free : 0 FCFA · 10 000 tokens pondérés / 2 h · 25 000 / jour · 80 000 / semaine · 240 000 / mois.</p>
+      <p>Le paiement et les recharges ne sont pas encore configurés. Aucun montant ne sera débité.</p>
       <div class="plans">
         ${cards.map(p => `
           <div class="plan ${p.popular?'popular':''}" data-id="${p.id}">
-            ${p.popular?'<div class="popular-badge">Popular</div>':''}
+            ${p.popular?'<div class="popular-badge">Populaire</div>':''}
             <div class="icon"><i data-lucide="zap"></i></div>
             <h3>${p.name}</h3>
             <div class="desc">${p.desc}</div>
             <div class="price">${p.price} <span>${p.period}</span></div>
-            <button type="button" class="cta choose">${p.popular?'Subscribe Now':'Started Now'}</button>
-            <div class="features-title">Features</div>
+            <button type="button" class="cta choose">Paiement indisponible</button>
+            <div class="features-title">Limites et budget</div>
             <ul>${p.features.map(f=>'<li>'+f+'</li>').join('')}</ul>
           </div>
         `).join('')}
@@ -2302,9 +2255,8 @@ async function openTarifs(){
   closeBtn.onclick = closePricing;
   $("dp").querySelectorAll(".choose").forEach(btn=>{
     btn.onclick = ()=>{
-      const id = btn.closest(".plan").dataset.id;
-      showToast("Plan sélectionné : "+cards.find(p=>p.id===id).name);
       closePricing();
+      modal({title:"Paiement indisponible",text:"Aucun prestataire de paiement n’est configuré. Aucun montant ne sera débité et le forfait reste celui attribué au compte.",info:true,ok:"Fermer"});
     };
   });
   $("dno").onclick = closePricing;
@@ -2312,7 +2264,7 @@ async function openTarifs(){
 $("tarifsbtn").onclick = openTarifs;
 
 renderUser();
-renderList(); renderThread(); renderModels(); icons(); loadModels();
+renderList(); renderThread(); icons(); loadModels();
 </script>
 </body>
 </html>
