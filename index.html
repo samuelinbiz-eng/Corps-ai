@@ -43,7 +43,7 @@ svg.lucide{width:22px;height:22px;stroke-width:1.9}
 .app{display:flex;height:100%;transition:transform .35s cubic-bezier(.2,.8,.2,1),border-radius .35s}
 body.dialog-open .app{transform:scale(.94);border-radius:28px;overflow:hidden;background:var(--bg)}
 
-.side{width:268px;flex:none;background:var(--panel);border-radius:28px;margin:10px 0 10px 10px;padding:14px 12px;display:flex;flex-direction:column;overflow:hidden;transition:margin-left .34s cubic-bezier(.22,1,.36,1),margin-right .34s cubic-bezier(.22,1,.36,1),max-width .34s cubic-bezier(.22,1,.36,1),opacity .24s ease,transform .34s cubic-bezier(.22,1,.36,1)}
+.side{width:268px;flex:0 0 268px;background:var(--panel);border-radius:28px;margin:10px 0 10px 10px;padding:14px 12px;display:flex;flex-direction:column;overflow:hidden;transition:width .34s cubic-bezier(.22,1,.36,1),flex-basis .34s cubic-bezier(.22,1,.36,1),margin-left .34s cubic-bezier(.22,1,.36,1),margin-right .34s cubic-bezier(.22,1,.36,1),max-width .34s cubic-bezier(.22,1,.36,1),opacity .24s ease,transform .34s cubic-bezier(.22,1,.36,1)}
 .side-top{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 10px}
 .brand{font-weight:700;font-size:16px;letter-spacing:-.02em}
 
@@ -323,13 +323,14 @@ textarea::placeholder{color:var(--muted)}
   body.menu-open .side{transform:translateX(0);opacity:1;pointer-events:auto}
   body.menu-open .main{transform:scale(.94);border-radius:28px;overflow:hidden}
   #open{display:grid}
+  #open{background:var(--bg);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.1)}
   .scrim{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:10;opacity:0;pointer-events:none;transition:opacity .3s ease}
   body.menu-open .scrim{opacity:1;pointer-events:auto}
 }
 @media (min-width:761px){
-  body.collapsed .side{margin-left:-268px;margin-right:-10px;max-width:0;padding-left:0;padding-right:0;opacity:0;transform:translateX(-18px);pointer-events:none}
-  body.collapsed .main{flex:1 1 100%;width:100%}
-  body.collapsed #open{display:grid;opacity:1;pointer-events:auto}
+  body.collapsed .side{width:0;flex-basis:0;margin-left:0;margin-right:0;max-width:0;padding-left:0;padding-right:0;opacity:0;transform:translateX(-18px);pointer-events:none}
+  body.collapsed .main{flex:1 1 0%;width:auto}
+  body.collapsed #open{display:grid;opacity:1;pointer-events:auto;background:var(--bg);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.1)}
 }
 
 @keyframes panelIn {
@@ -463,7 +464,7 @@ textarea::placeholder{color:var(--muted)}
   <aside class="side" aria-label="Historique">
     <div class="side-top">
       <span class="brand">Corps IA</span>
-      <button class="icon-btn" id="close" aria-label="Masquer le panneau"><i data-lucide="x"></i></button>
+      <button class="icon-btn" id="close" aria-label="Masquer la barre latérale" title="Masquer la barre latérale"><i data-lucide="x"></i></button>
     </div>
     <button class="arch-btn" id="searchbtn" type="button"><i data-lucide="search"></i>Recherche globale</button>
     <button class="arch-btn project-btn" id="projectsbtn" type="button"><i data-lucide="folder-kanban"></i>Projets</button>
@@ -485,7 +486,7 @@ textarea::placeholder{color:var(--muted)}
   <div class="scrim" id="scrim"></div>
 
   <main class="main">
-    <div class="bar"><div class="pill"><button class="icon-btn" id="open" aria-label="Ouvrir le panneau"><i data-lucide="menu"></i></button><span id="title">Nouvelle discussion</span></div>
+    <div class="bar"><div class="pill"><button class="icon-btn" id="open" aria-label="Ouvrir la barre latérale" title="Ouvrir la barre latérale"><i data-lucide="menu"></i></button><span id="title">Nouvelle discussion</span></div>
       <div class="pill right"><button class="icon-btn" id="filesbtn" aria-label="Fichiers de la discussion" title="Fichiers de la discussion"><i data-lucide="folder"></i></button><button class="icon-btn" id="newtop" aria-label="Nouveau chat" title="Nouveau chat"><i data-lucide="message-circle"></i></button><button class="icon-btn" id="more" aria-label="Options de la discussion" title="Options de la discussion"><i data-lucide="ellipsis-vertical"></i></button></div></div>
     <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
     <div class="fade top"></div><div class="fade bot"></div>
