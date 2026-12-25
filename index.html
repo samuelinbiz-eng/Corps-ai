@@ -2190,77 +2190,7 @@ if(firebaseAuth&&firebaseAuth.isSignInWithEmailLink(location.href)){
   else openAuth().then(()=>{$("authemailstatus").textContent="Saisis la même adresse e-mail pour terminer la connexion.";});
 }
 
-const PLANS_DATA = [
-  {id:"free",name:"Free",price:"0 FCFA",sub:"Sans abonnement",features:["10 000 tokens pondérés / 2 h","25 000 / jour · 80 000 / semaine","240 000 / mois · Gemma gratuit"]},
-  {id:"standard",name:"Standard",price:"3 000 FCFA",sub:"Par mois",features:["45 000 tokens pondérés / 2 h","65 000 / jour · 220 000 / semaine","650 000 / mois · budget API 900 FCFA"]},
-  {id:"pro",name:"Pro",price:"15 000 FCFA",sub:"Par mois",features:["130 000 tokens pondérés / 2 h","180 000 / jour · 650 000 / semaine","2 100 000 / mois · budget API 4 500 FCFA"]},
-  {id:"ultra",name:"Ultra",price:"35 000 FCFA",sub:"Par mois",features:["250 000 tokens pondérés / 2 h","320 000 / jour · 1 200 000 / semaine","4 800 000 / mois · budget API 10 500 FCFA"]}
-];
-async function openTarifs(){
-  const cards = [
-    {id:"standard",name:"Standard",desc:"Pour un usage régulier",price:"3 000",period:"FCFA / mois",features:["45 000 tokens pondérés / 2 h","65 000 / jour · 220 000 / semaine","650 000 / mois","Budget API maximal : 900 FCFA"],popular:false},
-    {id:"pro",name:"Pro",desc:"Pour les tâches avancées",price:"15 000",period:"FCFA / mois",features:["130 000 tokens pondérés / 2 h","180 000 / jour · 650 000 / semaine","2 100 000 / mois","Budget API maximal : 4 500 FCFA"],popular:true},
-    {id:"ultra",name:"Ultra",desc:"Pour les tâches les plus complexes",price:"35 000",period:"FCFA / mois",features:["250 000 tokens pondérés / 2 h","320 000 / jour · 1 200 000 / semaine","4 800 000 / mois","Budget API maximal : 10 500 FCFA"],popular:false}
-  ];
-  const html = `
-    <div class="pricing-wrap">
-      <p>Free : 0 FCFA · 10 000 tokens pondérés / 2 h · 25 000 / jour · 80 000 / semaine · 240 000 / mois.</p>
-      <p>Le paiement et les recharges ne sont pas encore configurés. Aucun montant ne sera débité.</p>
-      <div class="plans">
-        ${cards.map(p => `
-          <div class="plan ${p.popular?'popular':''}" data-id="${p.id}">
-            ${p.popular?'<div class="popular-badge">Populaire</div>':''}
-            <div class="icon"><i data-lucide="zap"></i></div>
-            <h3>${p.name}</h3>
-            <div class="desc">${p.desc}</div>
-            <div class="price">${p.price} <span>${p.period}</span></div>
-            <button type="button" class="cta choose">Paiement indisponible</button>
-            <div class="features-title">Limites et budget</div>
-            <ul>${p.features.map(f=>'<li>'+f+'</li>').join('')}</ul>
-          </div>
-        `).join('')}
-      </div>
-    </div>`;
-  const card = $("dialog").querySelector(".card");
-  const orig = card.innerHTML;
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "pricing-close";
-  closeBtn.setAttribute("aria-label", "Fermer");
-  closeBtn.innerHTML = '<i data-lucide="x"></i>';
-
-  card.classList.add("pricing-mode");
-  card.style.maxWidth = "";
-  $("dt").hidden = true;
-  $("dp").innerHTML = html;
-  $("dp").hidden = false;
-  $("di").hidden = true;
-  $("dta").hidden = true;
-  $("dno").textContent = "Fermer";
-  $("dok").hidden = true;
-  document.body.appendChild(closeBtn);
-  $("dialog").classList.add("show");
-  document.body.classList.add("dialog-open");
-  icons();
-
-  function closePricing(){
-    closeBtn.remove();
-    $("dialog").classList.remove("show");
-    document.body.classList.remove("dialog-open");
-    card.innerHTML = orig;
-    card.classList.remove("pricing-mode");
-    $("dt").hidden = false;
-  }
-
-  closeBtn.onclick = closePricing;
-  $("dp").querySelectorAll(".choose").forEach(btn=>{
-    btn.onclick = ()=>{
-      closePricing();
-      modal({title:"Paiement indisponible",text:"Aucun prestataire de paiement n’est configuré. Aucun montant ne sera débité et le forfait reste celui attribué au compte.",info:true,ok:"Fermer"});
-    };
-  });
-  $("dno").onclick = closePricing;
-}
+function openTarifs(){location.assign(new URL("checkout.html",location.href).href);}
 $("tarifsbtn").onclick = openTarifs;
 
 renderUser();

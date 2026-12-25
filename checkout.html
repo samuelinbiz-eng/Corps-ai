@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forfaits &amp; quotas — Corps IA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Design tokens: flat, borderless-feel surfaces, zero gradients, zero drop shadows */
+    :root {
+      --bg: #ededed;
+      --surface: #ffffff;
+      --surface-alt: #f5f5f5;
+      --surface-row: #f7f7f7;
+      --featured-bg: #111111;
+      --featured-ink: #ffffff;
+      --featured-muted: #b8b8b8;
+      --featured-row: #1c1c1c;
+      --featured-line: #292929;
+      --ink: #0a0a0a;
+      --muted: #616161;
+      --line: #e2e2e2;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-ink: #ffffff;
+      --radius-card: 24px;
+      --radius-pill: 999px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg);
+      color: var(--ink);
+      min-height: 100dvh;
+      padding: 24px;
+      line-height: 1.4;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+      overflow-x: clip;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .brand {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+
+    .providers {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .provider-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background-color: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-pill);
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .provider-chip svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+    }
+
+    .topbar-cta {
+      background-color: var(--accent);
+      color: var(--accent-ink);
+      text-decoration: none;
+      border-radius: var(--radius-pill);
+      padding: 8px 16px;
+      font-size: 12.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .topbar-cta:hover {
+      background-color: var(--accent-hover);
+    }
+
+    /* Hero + quota window toggle */
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .hero h1 {
+      font-size: clamp(28px, 4vw, 38px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+      color: var(--ink);
+    }
+
+    .segmented {
+      display: inline-flex;
+      background-color: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-pill);
+      padding: 4px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .seg-btn {
+      background-color: transparent;
+      color: var(--muted);
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 7px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background-color: var(--ink);
+      color: var(--surface);
+    }
+
+    /* 4-column horizontal pricing grid */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      align-items: stretch;
+      min-width: 0;
+    }
+
+    .plan-card {
+      min-width: 0;
+      height: 100%;
+      background-color: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    .plan-card:hover {
+      background-color: var(--surface-alt);
+    }
+
+    .plan-card[data-id="pro"] {
+      background-color: var(--featured-bg);
+      color: var(--featured-ink);
+      border-color: var(--featured-bg);
+    }
+
+    .plan-card[data-id="pro"]:hover {
+      background-color: #181818;
+    }
+
+    .plan-card[aria-selected="true"] {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .plan-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 28px;
+    }
+
+    .plan-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      background-color: var(--surface-row);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .plan-card[data-id="pro"] .plan-mark {
+      background-color: var(--featured-row);
+      color: var(--featured-ink);
+    }
+
+    .plan-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background-color: var(--featured-row);
+      color: var(--featured-ink);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .plan-header {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-height: 44px;
+    }
+
+    .plan-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .plan-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .plan-card[data-id="pro"] .plan-sub {
+      color: var(--featured-muted);
+    }
+
+    .plan-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      min-height: 30px;
+    }
+
+    .plan-price {
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .plan-unit {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .plan-card[data-id="pro"] .plan-unit {
+      color: var(--featured-muted);
+    }
+
+    .plan-cta {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-pill);
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      background-color: var(--surface);
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+
+    .plan-card[data-id="pro"] .plan-cta {
+      background-color: var(--featured-ink);
+      color: var(--featured-bg);
+      border-color: var(--featured-ink);
+    }
+
+    .plan-card[aria-selected="true"] .plan-cta {
+      background-color: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .plan-divider {
+      height: 1px;
+      background-color: var(--line);
+      flex-shrink: 0;
+    }
+
+    .plan-card[data-id="pro"] .plan-divider {
+      background-color: var(--featured-line);
+    }
+
+    .plan-features {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      min-height: 66px;
+      flex-shrink: 0;
+    }
+
+    .plan-features li {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .plan-features li::before {
+      content: "✓";
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    /* Always-visible compact scrollable 20-model matrix */
+    .models-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: auto;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .models-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+
+    .plan-card[data-id="pro"] .models-header {
+      color: var(--featured-muted);
+    }
+
+    .models-matrix {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      height: 210px;
+      max-height: 210px;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(97, 97, 97, 0.4) transparent;
+    }
+
+    .plan-card[data-id="pro"] .models-matrix {
+      scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+    }
+
+    .models-matrix::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .models-matrix::-webkit-scrollbar-track {
+      background-color: transparent;
+    }
+
+    .models-matrix::-webkit-scrollbar-thumb {
+      background-color: rgba(97, 97, 97, 0.4);
+      border-radius: var(--radius-pill);
+    }
+
+    .plan-card[data-id="pro"] .models-matrix::-webkit-scrollbar-thumb {
+      background-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .provider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .provider-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .plan-card[data-id="pro"] .provider-label {
+      color: var(--featured-muted);
+    }
+
+    .model-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      line-height: 1.25;
+      padding: 5px 7px;
+      border-radius: 8px;
+      background-color: var(--surface-row);
+      min-width: 0;
+    }
+
+    .plan-card[data-id="pro"] .model-row {
+      background-color: var(--featured-row);
+    }
+
+    .model-row.is-locked {
+      opacity: 0.62;
+    }
+
+    .model-name {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-weight: 500;
+    }
+
+    .model-tag {
+      flex-shrink: 0;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+    }
+
+    .model-tag[data-status="included"] {
+      background-color: #e0f2fe;
+      color: #0369a1;
+    }
+
+    .model-tag[data-status="flagship"] {
+      background-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .model-tag[data-status="locked"] {
+      background-color: #e5e7eb;
+      color: #374151;
+    }
+
+    .plan-card[data-id="pro"] .model-tag[data-status="locked"] {
+      background-color: #2d2d2d;
+      color: #d4d4d4;
+    }
+
+    /* Checkout panel */
+    .checkout-panel {
+      background-color: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: stretch;
+      min-width: 0;
+      overflow-x: clip;
+    }
+
+    .checkout-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .topup-row {
+      background-color: var(--bg);
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .topup-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .topup-label {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .topup-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .pill {
+      background-color: var(--bg);
+      color: var(--ink);
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 10px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .pill:hover {
+      background-color: var(--line);
+    }
+
+    .pill[aria-pressed="true"] {
+      background-color: var(--ink);
+      color: var(--surface);
+    }
+
+    .payment-logo {
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+      flex-shrink: 0;
+      display: none;
+    }
+
+    .payment-logo.is-loaded {
+      display: inline-block;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: var(--radius-pill);
+      flex-shrink: 0;
+    }
+
+    .payment-logo.is-loaded + .brand-dot {
+      display: none;
+    }
+
+    .brand-dot[data-brand="orange_money"] { background-color: #FF7900; }
+    .brand-dot[data-brand="moov_money"] { background-color: #005BB5; }
+    .brand-dot[data-brand="wave"] { background-color: #1DC8FF; }
+    .brand-dot[data-brand="card"] { background-color: #0a0a0a; }
+
+    .pill[aria-pressed="true"] .brand-dot[data-brand="card"] {
+      background-color: #ffffff;
+    }
+
+    .field {
+      min-width: 0;
+    }
+
+    .field input {
+      width: 100%;
+      background-color: var(--bg);
+      color: var(--ink);
+      border: none;
+      border-radius: 14px;
+      padding: 13px 15px;
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .field input:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .summary-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .summary-desc {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .summary-total {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .submit-btn {
+      width: 100%;
+      background-color: var(--accent);
+      color: var(--accent-ink);
+      border: none;
+      border-radius: var(--radius-pill);
+      padding: 14px 20px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .submit-btn:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .status-msg {
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 16px;
+      overflow-wrap: anywhere;
+    }
+
+    /* Responsive breakpoints */
+    @media (max-width: 1024px) {
+      .pricing-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 780px) {
+      .checkout-panel {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    @media (max-width: 560px) {
+      body {
+        padding: 16px;
+      }
+      .pricing-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .topup-row {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="index.html" style="text-decoration:none">Corps IA</a>
+      <div class="providers" aria-label="Fournisseurs IA">
+        <span class="provider-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>
+          OpenAI
+        </span>
+        <span class="provider-chip">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 4h2.8L22 20h-3l-1.3-3.8h-5.8L10.6 20H7.8L13.5 4Zm1.4 3.5-1.9 5.8h3.8l-1.9-5.8ZM4.8 20H2l5.7-16h2.4L4.8 20Z"/></svg>
+          Anthropic
+        </span>
+        <span class="provider-chip">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6L12 3Z"/></svg>
+          Google
+        </span>
+        <span class="provider-chip">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 1 0 6.36 15.36l-2.12-2.12A6 6 0 1 1 12 6V3Z"/></svg>
+          DeepSeek
+        </span>
+        <span class="provider-chip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M3.5 15.5c0-3.2 1.8-6 4.1-6 1.8 0 3.1 1.7 4.4 4.2 1.3-2.5 2.6-4.2 4.4-4.2 2.3 0 4.1 2.8 4.1 6"/></svg>
+          Meta
+        </span>
+      </div>
+      <a class="topbar-cta" href="index.html">Retour à Corps IA</a>
+    </header>
+
+    <section class="hero">
+      <h1>Forfaits &amp; quotas</h1>
+      <div class="segmented" role="group" aria-label="Fenêtres de quotas">
+        <button class="seg-btn" type="button" data-mode="window" aria-pressed="true">2h</button>
+        <button class="seg-btn" type="button" data-mode="caps" aria-pressed="false">J / S</button>
+      </div>
+    </section>
+
+    <main class="pricing-grid" id="plansGrid" aria-label="Plans">
+      <article class="plan-card" data-id="free" data-amount="0" data-label="Free" aria-selected="false">
+        <div class="plan-top">
+          <span class="plan-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/></svg>
+          </span>
+        </div>
+        <div class="plan-header">
+          <div class="plan-title">Free</div>
+          <div class="plan-sub">Découverte :free</div>
+        </div>
+        <div class="plan-price-row">
+          <span class="plan-price">0 FCFA</span>
+          <span class="plan-unit">/mois</span>
+        </div>
+        <button class="plan-cta" type="button" data-select="free">Sélectionner</button>
+        <div class="plan-divider"></div>
+        <ul class="plan-features">
+          <li data-quota-line>10k / 2h (non cumulable)</li>
+          <li>25k / jour · 80k / sem. · 240k / mois</li>
+          <li>Gemma 4 gratuit · texte &amp; code</li>
+        </ul>
+        <div class="models-section" data-models-for="free"></div>
+      </article>
+
+      <article class="plan-card" data-id="standard" data-amount="3000" data-label="Standard" aria-selected="true">
+        <div class="plan-top">
+          <span class="plan-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>
+          </span>
+        </div>
+        <div class="plan-header">
+          <div class="plan-title">Standard</div>
+          <div class="plan-sub">Modèles Flash &amp; Éco</div>
+        </div>
+        <div class="plan-price-row">
+          <span class="plan-price">3 000 FCFA</span>
+          <span class="plan-unit">/mois</span>
+        </div>
+        <button class="plan-cta" type="button" data-select="standard">Sélectionner</button>
+        <div class="plan-divider"></div>
+        <ul class="plan-features">
+          <li data-quota-line>45k / 2h (non cumulable)</li>
+          <li>65k / jour · 220k / sem. · 650k / mois</li>
+          <li>Budget API max. 900 FCFA / mois · texte/code</li>
+        </ul>
+        <div class="models-section" data-models-for="standard"></div>
+      </article>
+
+      <article class="plan-card" data-id="pro" data-amount="15000" data-label="Pro" aria-selected="false">
+        <div class="plan-top">
+          <span class="plan-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5 14.9 8.8l6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.3 1.3-6.5-4.9-4.6 6.6-.8L12 2.5Z"/></svg>
+          </span>
+          <span class="plan-badge">Populaire</span>
+        </div>
+        <div class="plan-header">
+          <div class="plan-title">Pro</div>
+          <div class="plan-sub">Éco + raisonnements</div>
+        </div>
+        <div class="plan-price-row">
+          <span class="plan-price">15 000 FCFA</span>
+          <span class="plan-unit">/mois</span>
+        </div>
+        <button class="plan-cta" type="button" data-select="pro">Sélectionner</button>
+        <div class="plan-divider"></div>
+        <ul class="plan-features">
+          <li data-quota-line>130k / 2h (non cumulable)</li>
+          <li>180k / jour · 650k / sem. · 2,1M / mois</li>
+          <li>Budget API max. 4 500 FCFA / mois · texte/code</li>
+        </ul>
+        <div class="models-section" data-models-for="pro"></div>
+      </article>
+
+      <article class="plan-card" data-id="ultra" data-amount="35000" data-label="Ultra" aria-selected="false">
+        <div class="plan-top">
+          <span class="plan-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 18 8 6l4 7 4-7 4 12H4Z"/></svg>
+          </span>
+        </div>
+        <div class="plan-header">
+          <div class="plan-title">Ultra</div>
+          <div class="plan-sub">20 modèles + flagships</div>
+        </div>
+        <div class="plan-price-row">
+          <span class="plan-price">35 000 FCFA</span>
+          <span class="plan-unit">/mois</span>
+        </div>
+        <button class="plan-cta" type="button" data-select="ultra">Sélectionner</button>
+        <div class="plan-divider"></div>
+        <ul class="plan-features">
+          <li data-quota-line>250k / 2h (non cumulable)</li>
+          <li>320k / jour · 1,2M / sem. · 4,8M / mois</li>
+          <li>Budget API max. 10 500 FCFA / mois · texte/code</li>
+        </ul>
+        <div class="models-section" data-models-for="ultra"></div>
+      </article>
+    </main>
+
+    <section class="checkout-panel" id="checkout" aria-label="Sélection du forfait">
+      <div class="checkout-col">
+        <div class="topup-row">
+          <div class="topup-copy">
+            <span class="topup-label">Paiements non configurés</span>
+            <span class="topup-sub">Aucun débit ni activation depuis cette page.</span>
+          </div>
+          <span class="pill" aria-disabled="true">Bientôt</span>
+        </div>
+
+        <div class="pill-group" id="methods">
+          <span class="pill" aria-disabled="true">Orange Money · indisponible</span>
+          <span class="pill" aria-disabled="true">Moov Money · indisponible</span>
+          <span class="pill" aria-disabled="true">Wave · indisponible</span>
+          <span class="pill" aria-disabled="true">Carte · indisponible</span>
+        </div>
+      </div>
+
+      <div class="checkout-col">
+        <p id="accountStatus" class="status-msg" role="status" aria-live="polite">Connexion à ton compte…</p>
+
+        <div class="summary-row">
+          <span class="summary-desc" id="summaryDesc">Free · 1/20 modèles</span>
+          <span class="summary-total" id="summaryTotal">0 FCFA</span>
+        </div>
+
+        <button class="submit-btn" type="button" id="submitBtn" disabled>Paiement indisponible</button>
+        <div class="status-msg" id="statusMsg" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
+  <script src="model-catalog.js"></script>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyB1O9mP7pXSXPqcBCTqYr82A94hmRwMP1A",
+      authDomain: "corpsai.firebaseapp.com",
+      projectId: "corpsai",
+      storageBucket: "corpsai.firebasestorage.app",
+      messagingSenderId: "203234968917",
+      appId: "1:203234968917:web:14039dc5a9ee8b6fdcdbdc"
+    };
+    const gatewayUrl = "https://us-central1-corpsai.cloudfunctions.net/aiGateway";
+    const plans = {
+      free: { label: "Free", amount: 0, weight: 0 },
+      standard: { label: "Standard", amount: 3000, weight: 1 },
+      pro: { label: "Pro", amount: 15000, weight: 2 },
+      ultra: { label: "Ultra", amount: 35000, weight: 3 }
+    };
+    const limits = {
+      free: { twoHours: 10000, day: 25000, week: 80000, month: 240000 },
+      standard: { twoHours: 45000, day: 65000, week: 220000, month: 650000 },
+      pro: { twoHours: 130000, day: 180000, week: 650000, month: 2100000 },
+      ultra: { twoHours: 250000, day: 320000, week: 1200000, month: 4800000 }
+    };
+    const labels = { twoHours: "2 h", day: "Jour", week: "Semaine", month: "Mois" };
+    const state = { planId: "free", mode: "window" };
+    const groups = [...new Set(CORPSAI_MODEL_CATALOG.map(model => model.company))]
+      .map(company => ({ company, models: CORPSAI_MODEL_CATALOG.filter(model => model.company === company) }));
+    const accountStatus = document.getElementById("accountStatus");
+    const summaryDesc = document.getElementById("summaryDesc");
+    const summaryTotal = document.getElementById("summaryTotal");
+    const statusMsg = document.getElementById("statusMsg");
+    const formatXOF = amount => `${amount.toLocaleString("fr-FR")} FCFA`;
+    const planRank = plan => plans[plan]?.weight ?? 0;
+    let activePlan = "free";
+    let usage = [];
+
+    function renderModelsMatrices() {
+      document.querySelectorAll(".models-section").forEach(section => {
+        const planId = section.dataset.modelsFor;
+        const rows = groups.map(group => {
+          const modelsHtml = group.models.map(model => {
+            const available = planRank(planId) >= planRank(model.minPlan);
+            const status = available ? (model.minPlan === "ultra" ? "flagship" : "included") : "locked";
+            return `<div class="model-row${available ? "" : " is-locked"}"><span class="model-name">${model.name}</span><span class="model-tag" data-status="${status}">${available ? (status === "flagship" ? "Flagship" : "Inclus") : "Dès " + plans[model.minPlan].label}</span></div>`;
+          }).join("");
+          return `<div class="provider-group"><div class="provider-label">${group.company}</div>${modelsHtml}</div>`;
+        }).join("");
+        const available = CORPSAI_MODEL_CATALOG.filter(model => planRank(planId) >= planRank(model.minPlan)).length;
+        section.innerHTML = `<div class="models-header"><span>20 modèles (${available}/20)</span><span>Défilement</span></div><div class="models-matrix" role="region" aria-label="Modèles disponibles pour ${plans[planId].label}">${rows}</div>`;
+      });
+    }
+
+    function render() {
+      document.querySelectorAll(".plan-card").forEach(card => {
+        const id = card.dataset.id;
+        card.setAttribute("aria-selected", String(id === state.planId));
+        const quotaLine = card.querySelector("[data-quota-line]");
+        if (quotaLine) quotaLine.textContent = `${(limits[id].twoHours / 1000).toLocaleString("fr-FR")}k / 2 h (non cumulable)`;
+      });
+      renderModelsMatrices();
+      const selected = plans[state.planId];
+      summaryDesc.textContent = `${selected.label} · ${CORPSAI_MODEL_CATALOG.filter(model => planRank(state.planId) >= planRank(model.minPlan)).length}/20 modèles`;
+      summaryTotal.textContent = formatXOF(selected.amount);
+      document.getElementById("submitBtn").textContent = "Paiement indisponible";
+      document.getElementById("accountStatus").textContent = `Forfait actif : ${plans[activePlan].label}. La sélection n’active ni ne modifie aucun abonnement.`;
+      document.querySelector(".segmented").setAttribute("aria-label", state.mode === "window" ? "Quota : période de deux heures" : "Quota : périodes jour, semaine et mois");
+      document.querySelectorAll(".plan-features [data-quota-line]").forEach(line => {
+        const planId = line.closest(".plan-card").dataset.id;
+        if (state.mode === "caps") {
+          line.textContent = `${(limits[planId].day / 1000).toLocaleString("fr-FR")}k / jour · ${(limits[planId].week / 1000).toLocaleString("fr-FR")}k / semaine`;
+        } else {
+          line.textContent = `${(limits[planId].twoHours / 1000).toLocaleString("fr-FR")}k / 2 h (non cumulable)`;
+        }
+      });
+    }
+
+    document.querySelectorAll(".seg-btn").forEach(button => button.addEventListener("click", () => {
+      state.mode = button.dataset.mode;
+      document.querySelectorAll(".seg-btn").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+      render();
+    }));
+
+    document.querySelectorAll(".plan-cta").forEach(button => button.addEventListener("click", event => {
+      event.stopPropagation();
+      state.planId = button.dataset.select;
+      statusMsg.textContent = "Aucun paiement n’est configuré : le forfait actif de ton compte ne change pas.";
+      render();
+    }));
+
+    document.querySelectorAll(".plan-card").forEach(card => card.addEventListener("click", () => {
+      state.planId = card.dataset.id;
+      statusMsg.textContent = "Sélection d’aperçu uniquement; aucun paiement ni changement de forfait.";
+      render();
+    }));
+
+    async function loadAccount() {
+      if (!window.firebase?.auth) {
+        accountStatus.textContent = "Connecte-toi depuis Corps IA pour afficher ton forfait et tes quotas.";
+        return;
+      }
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        auth.onAuthStateChanged(async user => {
+          if (!user) {
+            activePlan = "free";
+            usage = [];
+            render();
+            return;
+          }
+          accountStatus.textContent = "Chargement de ton forfait et de tes quotas…";
+          try {
+            const token = await user.getIdToken();
+            const response = await fetch(`${gatewayUrl}/catalog`, { headers: { Authorization: `Bearer ${token}` } });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error?.message || "Forfait indisponible.");
+            activePlan = Object.hasOwn(plans, result.plan) ? result.plan : "free";
+            usage = Array.isArray(result.usage) ? result.usage : [];
+            state.planId = activePlan;
+            render();
+            const details = usage.map(item => `${labels[item.period] || item.period} : ${(item.usedWeightedTokens + item.reservedWeightedTokens).toLocaleString("fr-FR")} / ${item.limit.toLocaleString("fr-FR")}`).join(" · ");
+            accountStatus.textContent = `${user.displayName || user.email || "Compte connecté"} · forfait actif ${plans[activePlan].label}${details ? " · " + details : ""}.`;
+          } catch (error) {
+            console.error("Could not load checkout account", error);
+            accountStatus.textContent = error.message || "Impossible de charger le forfait.";
+          }
+        });
+      } catch (error) {
+        console.error("Firebase checkout initialization failed", error);
+        accountStatus.textContent = "La connexion au compte n’est pas disponible.";
+      }
+    }
+
+    render();
+    loadAccount();
+  </script>
+</body>
+</html>
