@@ -108,6 +108,16 @@ body.dialog-open .app{transform:scale(.94);border-radius:28px;overflow:hidden;ba
 .msg.ai .col{min-width:0;flex:1}
 .msg.ai .body{padding:2px 0}
 .msg.err .body{color:var(--muted)}
+.body.markdown{white-space:normal}
+.body.markdown p+p{margin-top:10px}
+.body.markdown h1,.body.markdown h2,.body.markdown h3,.body.markdown h4,.body.markdown h5,.body.markdown h6{font-weight:700;line-height:1.35;margin:12px 0 6px}
+.body.markdown ul,.body.markdown ol{padding-left:24px;margin:8px 0}
+.body.markdown li+li{margin-top:3px}
+.body.markdown blockquote{border-left:3px solid var(--muted);color:var(--muted);padding-left:12px;margin:8px 0}
+.body.markdown code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em;background:var(--panel);border-radius:5px;padding:2px 5px}
+.body.markdown pre{overflow-x:auto;background:var(--panel);border-radius:12px;padding:12px 14px;margin:10px 0;white-space:pre}
+.body.markdown pre code{background:none;padding:0}
+.body.markdown a{color:#2563eb;text-decoration:underline;text-underline-offset:2px}
 
 /* Indicateur de statut et bloc de réflexion */
 .status{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px;padding-left:2px;margin-bottom:6px;animation:pulse 1.6s ease-in-out infinite}
@@ -729,10 +739,64 @@ function thinkBlock(text, label){
   return d;
 }
 
+function escapeMarkdown(value){
+  return String(value).replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function inlineMarkdown(value){
+  const tokens = [];
+  const stash = html=>{ tokens.push(html); return "\u0000"+(tokens.length-1)+"\u0000"; };
+  let text = String(value).replace(/`([^`\n]+)`/g,(_,code)=>stash("<code>"+escapeMarkdown(code)+"</code>"));
+  text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/gi,(_,label)=>stash(escapeMarkdown(label)));
+  text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+"([^"]*)")?\)/gi,(match,label,href,title)=>{
+    try{
+      const url = new URL(href);
+      if(url.protocol!=="http:" && url.protocol!=="https:") return escapeMarkdown(match);
+      return stash('<a href="'+escapeMarkdown(url.href)+'" target="_blank" rel="noopener noreferrer"'+(title?' title="'+escapeMarkdown(title)+'"':"")+">"+inlineMarkdown(label)+"</a>");
+    }catch(e){ return escapeMarkdown(match); }
+  });
+  let html = escapeMarkdown(text)
+    .replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>")
+    .replace(/__(.+?)__/g,"<strong>$1</strong>")
+    .replace(/~~(.+?)~~/g,"<del>$1</del>")
+    .replace(/\*([^*\n]+)\*/g,"<em>$1</em>");
+  return html.replace(/\u0000(\d+)\u0000/g,(_,index)=>tokens[Number(index)] || "");
+}
+function renderMarkdown(value){
+  const lines = String(value || "").replace(/\r\n?/g,"\n").split("\n"), blocks = [];
+  let paragraph = [], list = "";
+  const flushParagraph = ()=>{ if(paragraph.length){ blocks.push("<p>"+paragraph.map(inlineMarkdown).join("<br>")+"</p>"); paragraph=[]; } };
+  const closeList = ()=>{ if(list){ blocks.push("</"+list+">"); list=""; } };
+  for(let i=0;i<lines.length;i++){
+    const line = lines[i], fence = line.match(/^\s*```([\w+-]*)\s*$/);
+    if(fence){
+      flushParagraph(); closeList();
+      const code=[];
+      while(++i<lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i]);
+      blocks.push("<pre><code"+(fence[1]?' class="language-'+fence[1]+'"':"")+">"+escapeMarkdown(code.join("\n"))+"</code></pre>");
+      continue;
+    }
+    if(!line.trim()){ flushParagraph(); closeList(); continue; }
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if(heading){ flushParagraph(); closeList(); const level=heading[1].length; blocks.push("<h"+level+">"+inlineMarkdown(heading[2])+"</h"+level+">"); continue; }
+    if(/^ {0,3}(?:[-*_]\s*){3,}$/.test(line)){ flushParagraph(); closeList(); blocks.push("<hr>"); continue; }
+    if(/^ {0,3}>/.test(line)){ flushParagraph(); closeList(); blocks.push("<blockquote>"+inlineMarkdown(line.replace(/^ {0,3}>\s?/,""))+"</blockquote>"); continue; }
+    const item = line.match(/^\s*(?:([-+*])|(\d+)[.)])\s+(.+)$/);
+    if(item){
+      flushParagraph();
+      const nextList = item[2] ? "ol" : "ul";
+      if(list!==nextList){ closeList(); list=nextList; blocks.push("<"+list+">"); }
+      blocks.push("<li>"+inlineMarkdown(item[3])+"</li>");
+      continue;
+    }
+    closeList(); paragraph.push(line);
+  }
+  flushParagraph(); closeList();
+  return blocks.join("");
+}
 function userMsg(m,i){
   const w = document.createElement("div"); w.className = "msg user"; w.dataset.i = i;
   if(m.files && m.files.length){ const f = document.createElement("div"); f.className = "files"; m.files.forEach(n=>f.appendChild(fileChip(n,false))); w.appendChild(f); }
-  if(m.t){ const b=document.createElement("div"); b.className="body"; b.textContent=m.t; w.appendChild(b); }
+  if(m.t){ const b=document.createElement("div"); b.className="body markdown"; b.innerHTML=renderMarkdown(m.t); w.appendChild(b); }
   w.appendChild(acts([copyAct(i), ["pencil","Modifier",()=>editMsg(i)]])); return w;
 }
 function aiMsg(m,i){
@@ -740,7 +804,8 @@ function aiMsg(m,i){
   w.innerHTML = '<div class="col"><div class="body"></div></div>';
   const col = w.querySelector(".col"), body = w.querySelector(".body");
   if(m && m.reasoning){ col.insertBefore(thinkBlock(m.reasoning, m.thinkLabel || "Réflexion"), body); }
-  body.textContent = m ? m.t : "";
+  body.classList.add("markdown");
+  body.innerHTML = m ? renderMarkdown(m.t) : "";
   if(m){ const list = [copyAct(i)]; if(i===cur().msgs.length-1) list.push(["refresh-cw","Régénérer",()=>regen(i)]); col.appendChild(acts(list)); }
   return w;
 }
@@ -858,7 +923,7 @@ async function generate(c){
   const onChunk = t=>{
     clearStatus();
     partial = t;
-    out.textContent = t;
+    out.innerHTML = renderMarkdown(t);
     sc.scrollTop = sc.scrollHeight;
   };
 
