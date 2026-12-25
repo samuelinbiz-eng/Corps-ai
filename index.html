@@ -323,14 +323,13 @@ textarea::placeholder{color:var(--muted)}
   body.menu-open .side{transform:translateX(0);opacity:1;pointer-events:auto}
   body.menu-open .main{transform:scale(.94);border-radius:28px;overflow:hidden}
   #open{display:grid}
-  #open{background:var(--bg);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.1)}
   .scrim{position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:10;opacity:0;pointer-events:none;transition:opacity .3s ease}
   body.menu-open .scrim{opacity:1;pointer-events:auto}
 }
 @media (min-width:761px){
   body.collapsed .side{width:0;flex-basis:0;margin-left:0;margin-right:0;max-width:0;padding-left:0;padding-right:0;opacity:0;transform:translateX(-18px);pointer-events:none}
   body.collapsed .main{flex:1 1 0%;width:auto}
-  body.collapsed #open{display:grid;opacity:1;pointer-events:auto;background:var(--bg);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.1)}
+  body.collapsed #open{display:grid;opacity:1;pointer-events:auto;color:var(--text)}
 }
 
 @keyframes panelIn {
