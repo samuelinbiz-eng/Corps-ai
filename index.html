@@ -441,6 +441,14 @@ textarea::placeholder{color:var(--muted)}
 .auth-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
 .auth-tabs button { flex: 1; padding: 8px; border-radius: 999px; background: var(--panel); }
 .auth-tabs button.on { background: var(--accent); color: var(--on-accent); }
+.auth-panel{display:grid;gap:8px;margin:12px 0}
+.auth-provider{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:1px solid rgba(127,127,127,.25);border-radius:14px;background:var(--panel);font-weight:600;text-align:left}
+.auth-provider:hover{background:var(--hover)}
+.auth-provider-mark{display:grid;place-items:center;width:25px;height:25px;flex:none;border-radius:7px;background:var(--hover);font-size:14px;font-weight:800}
+.auth-provider.google .auth-provider-mark{color:#4285f4}
+.auth-provider.yahoo .auth-provider-mark{color:#6001d2}
+.auth-provider.microsoft .auth-provider-mark{color:#00a4ef}
+#autherror{color:#dc2626;font-size:13px}
 </style>
 </head>
 <body>
@@ -536,12 +544,21 @@ textarea::placeholder{color:var(--muted)}
     <p id="dp"></p>
     <input id="di">
     <textarea id="dta" hidden></textarea>
+    <div class="auth-panel" id="authpanel" hidden>
+      <button class="auth-provider google" id="authgoogle" type="button"><span class="auth-provider-mark" aria-hidden="true">G</span>Continuer avec Google</button>
+      <button class="auth-provider yahoo" id="authyahoo" type="button"><span class="auth-provider-mark" aria-hidden="true">Y</span>Continuer avec Yahoo</button>
+      <button class="auth-provider microsoft" id="authmicrosoft" type="button"><span class="auth-provider-mark" aria-hidden="true">M</span>Continuer avec Microsoft</button>
+      <button class="btn" id="authlogout" type="button" hidden>Se déconnecter</button>
+      <p id="autherror" role="alert" hidden></p>
+    </div>
     <div class="row"><button type="button" class="btn" id="dno">Annuler</button><button class="btn main-btn" id="dok" type="submit">OK</button></div>
   </form>
 </div>
 
 <div class="toast" id="toast"></div>
 
+<script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
 <script>
 const PROVIDERS = {
   coarena:{label:"CoArena",base:"https://coarena.ai/api/v1",filter:ids=>{const g=ids.filter(i=>/gpt/i.test(i));return g.length?g:ids;}},
@@ -654,6 +671,7 @@ function modal(o){
   return new Promise(res=>{
     $("dt").textContent = o.title; $("dp").textContent = o.text || ""; $("dp").hidden = !o.text;
     const i = $("di"), ta = $("dta");
+    $("authpanel").hidden = true; $("autherror").hidden = true; $("autherror").textContent = "";
     i.hidden = !o.input || !!o.multi;
     ta.hidden = !o.multi;
     i.type = o.type || "text";
@@ -1805,16 +1823,78 @@ new ResizeObserver(()=>mainEl.style.setProperty("--comp",(comp.offsetHeight+28)+
 
 function showToast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._t); t._t = setTimeout(()=>t.classList.remove("show"), 2200); }
 
-let user = null; try{ user = JSON.parse(store.get("user") || "null"); }catch(e){}
-function renderUser(){ const u = $("userinfo"); u.innerHTML = user ? '<span class="avatar">'+(user.name||"U")[0].toUpperCase()+'</span>'+(user.name||"Utilisateur") : '<span class="avatar">?</span>Non connecté'; }
-async function openAuth(){
-  const isLogin = await modal({ title:"Compte", text: user ? "Connecté en tant que "+(user.name||user.email) : "Connecte-toi ou crée un compte.", input:!user, placeholder:"Email", ok: user ? "Déconnexion" : "Continuer" });
-  if(user){ if(isLogin){ user=null; store.set("user",""); renderUser(); showToast("Déconnecté"); } return; }
-  if(!isLogin) return;
-  const name = await modal({title:"Nom", input:true, placeholder:"Ton prénom", ok:"Créer le compte"});
-  if(name){ user = {email:isLogin, name, plan:"gratuit"}; store.set("user", JSON.stringify(user)); renderUser(); showToast("Compte créé · Essai gratuit"); }
+const firebaseConfig={apiKey:"AIzaSyB1O9mP7pXSXPqcBCTqYr82A94hmRwMP1A",authDomain:"corpsai.firebaseapp.com",projectId:"corpsai",storageBucket:"corpsai.firebasestorage.app",messagingSenderId:"203234968917",appId:"1:203234968917:web:14039dc5a9ee8b6fdcdbdc",measurementId:"G-BVPR6E5W7Q"};
+let user=null,firebaseAuth=null,authInitError=null,authReady=Promise.resolve();
+function renderUser(){
+  const u=$("userinfo"),name=user?.displayName||user?.email?.split("@")[0]||"Utilisateur";
+  const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=user?Array.from(name)[0].toUpperCase():"?";
+  u.replaceChildren(avatar,document.createTextNode(user?name:"Non connecté"));
+  u.title=user?.email||"";
 }
-$("authbtn").onclick = openAuth;
+function setAuthError(message){$("autherror").textContent=message;$("autherror").hidden=false;}
+function authErrorMessage(error){
+  const messages={
+    "auth/account-exists-with-different-credential":"Un compte existe déjà avec cette adresse. Connecte-toi avec le fournisseur initial.",
+    "auth/operation-not-allowed":"Ce fournisseur n’est pas activé dans Firebase Authentication.",
+    "auth/unauthorized-domain":"Ce domaine n’est pas autorisé dans Firebase Authentication.",
+    "auth/popup-blocked":"La fenêtre de connexion a été bloquée. Autorise les fenêtres pop-up puis réessaie.",
+    "auth/popup-closed-by-user":"La connexion a été annulée.",
+    "auth/network-request-failed":"Connexion réseau impossible. Vérifie ta connexion puis réessaie.",
+    "auth/operation-not-supported-in-this-environment":"Ouvre l’application depuis localhost ou un site HTTPS pour utiliser la connexion."
+  };
+  return messages[error?.code]||("Connexion impossible : "+(error?.message||error?.code||"erreur inconnue"));
+}
+try{
+  if(window.firebase?.auth){
+    if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+    firebaseAuth=firebase.auth();
+    authReady=new Promise(resolve=>{
+      firebaseAuth.onAuthStateChanged(account=>{user=account;renderUser();resolve();},error=>{authInitError=error;console.error("Firebase Auth state error",error);resolve();});
+    });
+  }else authInitError=new Error("Le SDK Firebase Auth ne s’est pas chargé.");
+}catch(error){authInitError=error;console.error("Firebase Auth initialization failed",error);}
+renderUser();
+async function openAuth(){
+  if(firebaseAuth)await authReady;
+  const signedIn=!!firebaseAuth?.currentUser;
+  const close=modal({title:"Compte",text:signedIn?"Connecté en tant que "+(firebaseAuth.currentUser.displayName||firebaseAuth.currentUser.email):"Inscris-toi ou connecte-toi avec un fournisseur.",info:true,ok:"Fermer"});
+  $("authpanel").hidden=false;
+  $("authlogout").hidden=!signedIn;
+  ["authgoogle","authyahoo","authmicrosoft"].forEach(id=>$(id).hidden=signedIn);
+  if(!firebaseAuth)setAuthError(authErrorMessage(authInitError));
+  return close;
+}
+async function signInWithProvider(name){
+  if(!firebaseAuth){setAuthError(authErrorMessage(authInitError));return;}
+  if(location.protocol!=="https:"&&!["localhost","127.0.0.1"].includes(location.hostname)){
+    setAuthError("La connexion OAuth nécessite un site HTTPS autorisé ou localhost en développement. Le fichier local (file://) ne peut pas se connecter.");
+    return;
+  }
+  const buttons=["authgoogle","authyahoo","authmicrosoft"].map(id=>$(id));
+  buttons.forEach(button=>button.disabled=true);
+  $("autherror").hidden=true;
+  try{
+    await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    let provider;
+    if(name==="google")provider=new firebase.auth.GoogleAuthProvider();
+    else{
+      provider=new firebase.auth.OAuthProvider(name==="yahoo"?"yahoo.com":"microsoft.com");
+      if(name==="microsoft")provider.setCustomParameters({prompt:"select_account"});
+    }
+    await firebaseAuth.signInWithPopup(provider);
+    if(modalDone)modalDone(true);
+    showToast("Connexion réussie");
+  }catch(error){console.error("Firebase sign-in failed",error);setAuthError(authErrorMessage(error));}
+  finally{buttons.forEach(button=>button.disabled=false);}
+}
+$("authgoogle").onclick=()=>signInWithProvider("google");
+$("authyahoo").onclick=()=>signInWithProvider("yahoo");
+$("authmicrosoft").onclick=()=>signInWithProvider("microsoft");
+$("authlogout").onclick=async()=>{
+  try{await firebaseAuth.signOut();if(modalDone)modalDone(true);showToast("Déconnexion réussie");}
+  catch(error){console.error("Firebase sign-out failed",error);setAuthError(authErrorMessage(error));}
+};
+$("authbtn").onclick=openAuth;
 
 const PLANS_DATA = [
   {id:"gratuit", name:"Essai gratuit", price:"0 FCFA", sub:"14 jours", features:["20 000 crédits / 2,5 h","4 modèles","1 000 tokens max"]},
