@@ -35,6 +35,10 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 textarea:focus,textarea:focus-visible,input:focus,input:focus-visible{outline:none}
 svg.lucide{width:22px;height:22px;stroke-width:1.9}
 .gpt{width:18px;height:18px;fill:currentColor;flex:none}
+.model-logo{position:relative;display:grid;place-items:center;width:20px;height:20px;flex:none;overflow:hidden;border-radius:6px;background:var(--model-color,#71717a);color:#fff;font-size:10px;font-weight:700;line-height:1}
+.model-logo img{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:contain}
+.model-logo .fallback{color:#fff}
+.model-logo .provider-mark{width:15px;height:15px;fill:#fff}
 
 .app{display:flex;height:100%;transition:transform .35s cubic-bezier(.2,.8,.2,1),border-radius .35s}
 body.dialog-open .app{transform:scale(.94);border-radius:28px;overflow:hidden;background:var(--bg)}
@@ -187,7 +191,8 @@ body.dialog-open .app{transform:scale(.94);border-radius:28px;overflow:hidden;ba
 .model{position:relative;margin-left:auto;flex:none}
 .model-btn{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-weight:600;font-size:13px;background:var(--panel);background:color-mix(in srgb,var(--panel) 78%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);max-width:220px}
 .model-btn:hover{background:var(--hover)}
-.model-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-btn #modelname{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-btn>.model-logo{width:19px;height:19px}
 .model-btn svg.lucide{width:17px;height:17px;color:var(--muted);flex:none}
 .menu{position:absolute;bottom:calc(100% + 6px);right:0;z-index:30;background:var(--panel);border-radius:22px;padding:8px;width:270px;max-height:280px;overflow-y:auto;display:none}
 .menu.show{display:block}
@@ -199,7 +204,8 @@ body.dialog-open .app{transform:scale(.94);border-radius:28px;overflow:hidden;ba
 .opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 12px;border-radius:999px;font-size:14px}
 .opt:hover,.opt.on{background:var(--hover)}
 .opt.on{font-weight:600}
-.opt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt .opt-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt .model-logo{width:22px;height:22px;border-radius:7px}
 .spin svg{animation:rot .8s linear infinite}
 @keyframes rot{to{transform:rotate(360deg)}}
 .field{background:var(--panel);background:color-mix(in srgb,var(--panel) 78%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);border-radius:28px;display:flex;align-items:flex-end;gap:4px;padding:8px}
@@ -243,6 +249,18 @@ textarea::placeholder{color:var(--muted)}
 .vbody{flex:1;min-height:0;overflow:auto;background:var(--panel);border-radius:20px 20px 0 0}
 .vbody iframe{width:100%;height:100%;border:0;background:#fff}
 .vbody pre{margin:0;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,Consolas,monospace}
+.vbody pre code{font:inherit}
+.vbody .hljs-keyword,.vbody .hljs-literal{color:var(--c-kw)}
+.vbody .hljs-string,.vbody .hljs-regexp{color:var(--c-str)}
+.vbody .hljs-comment{color:var(--c-com);font-style:italic}
+.vbody .hljs-number{color:var(--c-num)}
+.vbody .hljs-title,.vbody .hljs-section,.vbody .hljs-attr{color:var(--c-fn)}
+.vbody .hljs-name,.vbody .hljs-tag{color:var(--c-tag)}
+.vbody .hljs-built_in,.vbody .hljs-type{color:#a855f7}
+.vbody .preview-note{padding:10px 16px;color:var(--muted);font-size:12px}
+.vbody .vpage table{width:100%;border-collapse:collapse}
+.vbody .vpage th,.vbody .vpage td{border:1px solid var(--hover);padding:7px 10px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+.vbody .vpage th{font-weight:700}
 .vbody.pdf{display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
 .vbody.pdf canvas{max-width:100%;background:#fff}
 .vbody.doc{padding:14px}
@@ -434,7 +452,7 @@ textarea::placeholder{color:var(--muted)}
         <div class="toprow">
           <div class="attach" id="attach"></div>
           <div class="model">
-            <button class="model-btn" id="modelbtn" type="button"><svg class="gpt"><use href="#gpt"/></svg><span id="modelname">Chargement…</span><i data-lucide="chevron-up"></i></button>
+            <button class="model-btn" id="modelbtn" type="button"><span class="model-logo" id="selectedModelLogo" aria-hidden="true"></span><span id="modelname">Chargement…</span><i data-lucide="chevron-up"></i></button>
             <div class="menu" id="menu">
               <div class="menu-head"><select id="provider" aria-label="Fournisseur"><option value="coarena">CoArena</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option></select><button class="icon-btn" id="reload" type="button" aria-label="Recharger les modèles" style="width:36px;height:36px"><i data-lucide="refresh-cw"></i></button></div>
               <div id="models"></div>
@@ -447,7 +465,7 @@ textarea::placeholder{color:var(--muted)}
           <button class="icon-btn" type="button" id="mic" aria-label="Saisie vocale" title="Saisie vocale"><i data-lucide="mic"></i></button>
           <button class="send" id="send" type="submit" aria-label="Envoyer" disabled><i data-lucide="arrow-up"></i></button>
         </div>
-        <input type="file" id="file" multiple hidden accept="image/*,.pdf,.docx,.txt,.md,.csv,.json,.html,.css,.js,.py,.xml,.sql">
+        <input type="file" id="file" multiple hidden accept="image/*,.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.jsonc,.html,.htm,.css,.js,.mjs,.cjs,.jsx,.ts,.tsx,.py,.xml,.svg,.sql,.sh,.zsh,.yaml,.yml,.php,.java,.c,.h,.cc,.cpp,.cxx,.hpp,.cs,.rb,.rs,.go,.kt,.kts,.swift,.ps1,.vue,.svelte,.toml,.ini,.env,.bat,.cmd,.log">
       </div>
     </form>
     <section class="arch" id="arch" aria-label="Archives">
@@ -506,7 +524,48 @@ try{ chats = JSON.parse(store.get("chats") || "[]"); }catch(e){ chats = []; }
 let nextId = chats.reduce((m,c)=>Math.max(m,c.id),0) + 1;
 const cur = () => chats.find(x=>x.id===current);
 const icons = () => { if(window.lucide) lucide.createIcons(); };
-const gptIcon = () => '<svg class="gpt"><use href="#gpt"/></svg>';
+const modelLogoBrands = {
+  openai:{symbol:"gpt",mark:"AI",color:"#10a37f"},
+  anthropic:{slug:"anthropic",mark:"A",color:"#d97757"},
+  google:{slug:"google",mark:"G",color:"#4285f4"},
+  meta:{slug:"meta",mark:"M",color:"#0866ff"},
+  deepseek:{slug:"deepseek",mark:"D",color:"#4d6bfe"},
+  mistral:{slug:"mistral",mark:"M",color:"#ff7000"},
+  alibaba:{slug:"alibabacloud",mark:"Q",color:"#f36f21"},
+  x:{slug:"x",mark:"X",color:"#18181b"},
+  perplexity:{slug:"perplexity",mark:"P",color:"#20808d"},
+  cohere:{slug:"cohere",mark:"C",color:"#39594d"},
+  microsoft:{slug:"microsoft",mark:"M",color:"#00a4ef"},
+  amazon:{slug:"amazon",mark:"a",color:"#ff9900"},
+  nvidia:{slug:"nvidia",mark:"N",color:"#76b900"},
+  groq:{slug:"groq",mark:"G",color:"#f55036"},
+  openrouter:{slug:"openrouter",mark:"O",color:"#6366f1"},
+  coarena:{mark:"CA",color:"#6d5ce8"},
+  moonshot:{slug:"moonshot",mark:"K",color:"#4356ff"},
+  zhipu:{mark:"Z",color:"#2563eb"}
+};
+const modelVendorAliases={"meta-llama":"meta","meta":"meta","mistralai":"mistral","mistral":"mistral","qwen":"alibaba","alibaba":"alibaba","x-ai":"x","xai":"x","moonshotai":"moonshot","kimi":"moonshot","01-ai":"zhipu","zhipuai":"zhipu","gpt":"openai","cohere":"cohere","google":"google","anthropic":"anthropic","openai":"openai","deepseek":"deepseek","perplexity":"perplexity","microsoft":"microsoft","amazon":"amazon","nvidia":"nvidia","groq":"groq","openrouter":"openrouter"};
+function modelVendor(id){
+  const key=String(id||"").toLowerCase(),prefix=key.includes("/")?key.split("/")[0]:"";
+  if(modelVendorAliases[prefix])return modelVendorAliases[prefix];
+  const match=key.match(/claude|anthropic|gpt|openai|gemini|gemma|google|llama|meta|deepseek|mistral|mixtral|qwen|alibaba|grok|xai|perplexity|command|cohere|phi|microsoft|nova|amazon|nemotron|nvidia|groq|kimi|moonshot|glm|zhipu/);
+  if(match)return modelVendorAliases[match[0]]||({claude:"anthropic",gemini:"google",gemma:"google",llama:"meta",mixtral:"mistral",grok:"x",command:"cohere",phi:"microsoft",nova:"amazon",nemotron:"nvidia",kimi:"moonshot",glm:"zhipu"}[match[0]]||"openrouter");
+  if(prefix)return prefix.replace(/[^a-z0-9-]/g,"");
+  return provider==="coarena"?"coarena":provider==="groq"?"groq":"openrouter";
+}
+function modelLogo(id){
+  const vendor=modelVendor(id),brand=modelLogoBrands[vendor]||{slug:/^[a-z0-9-]+$/.test(vendor)?vendor:null,mark:vendor.slice(0,2).toUpperCase()||"AI",color:"#71717a"},logo=document.createElement("span");
+  logo.className="model-logo";logo.setAttribute("aria-hidden","true");logo.style.setProperty("--model-color",brand.color);
+  const fallback=document.createElement("span");fallback.className="fallback";fallback.textContent=brand.mark;logo.appendChild(fallback);
+  if(brand.symbol){
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.classList.add("provider-mark");svg.setAttribute("viewBox","0 0 24 24");
+    const use=document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#"+brand.symbol);svg.appendChild(use);fallback.replaceWith(svg);
+  }else if(brand.slug){
+    const image=new Image();image.alt="";image.loading="lazy";image.src="https://cdn.simpleicons.org/"+brand.slug+"/"+brand.color.slice(1);
+    image.onload=()=>{fallback.hidden=true;};image.onerror=()=>image.remove();logo.appendChild(image);
+  }
+  return logo;
+}
 function save(){ store.set("chats", JSON.stringify(chats.filter(c=>!c.eph).map(c=>({...c, msgs:c.msgs.map(({imgs,...m})=>m)})))); }
 
 let modalDone = null, modalOpt = null;
@@ -614,13 +673,15 @@ function renderModels(){
   const label = model ? formatModel(model) : "Aucun modèle";
   $("modelname").textContent = label;
   $("modelbtn").title = model || "Aucun modèle";
+  const selectedLogo=modelLogo(model);selectedLogo.id="selectedModelLogo";$("selectedModelLogo").replaceWith(selectedLogo);
   const box = $("models"); box.innerHTML = "";
   if(!models.length){ box.innerHTML = '<div class="none">Aucun modèle trouvé</div>'; return; }
   models.forEach(id=>{
     const b = document.createElement("button");
     b.type = "button"; b.className = "opt"+(id===model?" on":"");
     b.title = id;
-    b.innerHTML = gptIcon()+"<span></span>"; b.querySelector("span").textContent = formatModel(id);
+    b.append(modelLogo(id));
+    const name=document.createElement("span");name.className="opt-name";name.textContent=formatModel(id);b.appendChild(name);
     b.onclick = ()=>{
       const prev = model;
       model = id; saveModel(); renderModels(); $("menu").classList.remove("show");
@@ -894,16 +955,22 @@ function renderParts(parent,c,m){
     else if(part.k==="file"){const node=fileCard(c,part.name);if(node)parent.appendChild(node);}
   });
 }
-const highlightLanguages={js:"javascript",jsx:"javascript",ts:"typescript",tsx:"typescript",py:"python",sh:"bash",yml:"yaml"};
+const highlightLanguages={js:"javascript",mjs:"javascript",cjs:"javascript",jsx:"javascript",ts:"typescript",tsx:"typescript",py:"python",sh:"bash",zsh:"bash",yml:"yaml",htm:"xml",html:"xml",svg:"xml",xml:"xml",md:"markdown",markdown:"markdown",jsonc:"json",h:"cpp",cc:"cpp",cxx:"cpp",hpp:"cpp",cs:"csharp",rb:"ruby",rs:"rust",kt:"kotlin",kts:"kotlin",ps1:"powershell",pl:"perl",gql:"graphql",tf:"hcl",vue:"xml"};
+const languageForFile=name=>{const ext=fileExt(String(name||"").toLowerCase());return highlightLanguages[ext]||ext;};
+async function highlightCodeElement(code,name){
+  const language=languageForFile(name);
+  if(!language)return false;
+  if(!window.hljs)await loadScript("https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js");
+  if(!window.hljs.getLanguage(language))return false;
+  code.innerHTML=window.hljs.highlight(code.textContent,{language,ignoreIllegals:true}).value;return true;
+}
 async function highlightMarkdown(root){
   const blocks=[...root.querySelectorAll("pre code[data-lang]:not([data-highlighted])")];if(!blocks.length)return;
-  try{if(!window.hljs)await loadScript("https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js");}
-  catch(e){return;}
   blocks.forEach(code=>{
-    const language=highlightLanguages[code.dataset.lang]||code.dataset.lang;
-    if(!window.hljs.getLanguage(language))return;
-    try{code.innerHTML=window.hljs.highlight(code.textContent,{language,ignoreIllegals:true}).value;code.dataset.highlighted="true";}catch(e){}
+    code.dataset.highlighted="pending";
   });
+  try{for(const code of blocks){if(await highlightCodeElement(code,code.dataset.lang))code.dataset.highlighted="true";else delete code.dataset.highlighted;}}
+  catch(error){blocks.forEach(code=>delete code.dataset.highlighted);}
 }
 document.addEventListener("click",event=>{
   const button=event.target.closest(".code-copy");if(!button)return;
@@ -1206,8 +1273,8 @@ const FILE_LIBS={
 };
 async function loadFileLibrary(name){if(!FILE_LIBS[name][1]())await loadScript(FILE_LIBS[name][0]);}
 const fileExt=name=>(name.split(".").pop()||"").toLowerCase();
-const fileMime={html:"text/html",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",md:"text/markdown",svg:"image/svg+xml",xml:"text/xml",py:"text/x-python"};
-const codeExtensions=["html","css","js","jsx","ts","tsx","json","py","sql","xml","svg","sh","yml","yaml","php","java","c","cpp"];
+const fileMime={html:"text/html",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",tsv:"text/tab-separated-values",md:"text/markdown",markdown:"text/markdown",svg:"image/svg+xml",xml:"text/xml",py:"text/x-python"};
+const codeExtensions=["html","htm","css","js","mjs","cjs","jsx","ts","tsx","json","jsonc","py","sql","xml","svg","sh","zsh","yml","yaml","php","java","c","h","cc","cpp","cxx","hpp","cs","rb","rs","go","kt","kts","swift","ps1","vue","svelte","toml","ini","env","bat","cmd","log"];
 const iconForFile=(name,file)=>file.kind==="xlsx"?"file-spreadsheet":file.kind==="zip"?"archive":codeExtensions.includes(fileExt(name))?"code-xml":"file-text";
 const labelForFile=(name,file)=>file.kind==="xlsx"?"Tableur · XLSX":file.kind==="zip"?"Archive · ZIP":file.kind==="pdf"?"Document · PDF":file.kind==="docx"?"Document Word":codeExtensions.includes(fileExt(name))?"Code · "+fileExt(name).toUpperCase():"Fichier · "+fileExt(name).toUpperCase();
 async function buildFileBlob(c,file){
@@ -1237,6 +1304,36 @@ async function buildFileBlob(c,file){
   }
   throw new Error("Format de fichier non pris en charge.");
 }
+function parseDelimitedText(text,delimiter){
+  const rows=[];let row=[],value="",quoted=false;
+  for(let i=0;i<text.length;i++){
+    const char=text[i];
+    if(quoted){
+      if(char==='"'&&text[i+1]==='"'){value+='"';i++;}
+      else if(char==='"')quoted=false;
+      else value+=char;
+    }else if(char==='"'&&!value)quoted=true;
+    else if(char===delimiter){row.push(value);value="";}
+    else if(char==="\n"||char==="\r"){
+      if(char==="\r"&&text[i+1]==="\n")i++;
+      row.push(value);rows.push(row);row=[];value="";
+    }else value+=char;
+  }
+  if(value||row.length){row.push(value);rows.push(row);}
+  return rows;
+}
+function renderDelimitedPreview(body,text,delimiter){
+  const rows=parseDelimitedText(text,delimiter),article=document.createElement("article"),table=document.createElement("table");
+  article.className="vpage wide";
+  rows.slice(0,301).forEach((row,index)=>{
+    const tr=document.createElement("tr");
+    row.slice(0,40).forEach(cell=>{const td=document.createElement(index===0?"th":"td");td.textContent=cell;tr.appendChild(td);});
+    table.appendChild(tr);
+  });
+  article.appendChild(table);
+  if(rows.length>301){const note=document.createElement("p");note.textContent="Aperçu limité aux 300 premières lignes.";article.appendChild(note);}
+  body.classList.add("doc");body.appendChild(article);
+}
 async function downloadFile(c,name){
   const file=c.files?.[name];if(!file)return;
   const blob=await buildFileBlob(c,{...file,name}),url=URL.createObjectURL(blob),anchor=document.createElement("a");
@@ -1258,25 +1355,34 @@ function fileCard(c,name){
 }
 async function paintViewer(){
   const {c,name}=viewing,file=c.files[name],body=$("vbody");body.className="vbody";body.innerHTML="";
+  if(viewerUrl){URL.revokeObjectURL(viewerUrl);viewerUrl=null;}
   if(file.kind==="pdf"){
     const blob=await buildFileBlob(c,{...file,name});viewerUrl=URL.createObjectURL(blob);
     const frame=document.createElement("iframe");frame.src=viewerUrl;frame.title=name;body.appendChild(frame);return;
   }
-  if(file.kind==="docx"){body.classList.add("doc");body.innerHTML='<article class="vpage">'+renderMarkdown("# "+file.title+"\n\n"+file.content)+'</article>';return;}
+  if(file.kind==="docx"){body.classList.add("doc");body.innerHTML='<article class="vpage">'+renderMarkdown("# "+file.title+"\n\n"+file.content)+'</article>';await highlightMarkdown(body);return;}
   if(file.kind==="xlsx"){
     body.classList.add("doc");body.innerHTML='<article class="vpage wide">'+file.sheets.map(sheet=>'<h2>'+escapeMarkdown(sheet.name)+'</h2><table>'+sheet.rows.slice(0,300).map((row,i)=>'<tr>'+row.map(value=>'<'+(i?"td":"th")+'>'+escapeMarkdown(value==null?"":value)+'</'+(i?"td":"th")+'>').join("")+'</tr>').join("")+'</table>').join("")+'</article>';return;
   }
   if(file.kind==="zip"){body.classList.add("doc");body.innerHTML='<article class="vpage">'+file.names.map(n=>"<p>"+escapeMarkdown(n)+"</p>").join("")+"</article>";return;}
   const ext=fileExt(name);
+  if(file.kind!=="text")throw new Error("Ce format de fichier ne peut pas être affiché dans l’aperçu.");
   if((ext==="html"||ext==="svg")&&viewerMode==="preview"){
     const frame=document.createElement("iframe");frame.title=name;frame.setAttribute("sandbox","allow-scripts");frame.srcdoc=file.content;body.appendChild(frame);return;
   }
-  body.innerHTML="<pre><code></code></pre>";const code=body.querySelector("code");code.textContent=file.content;
-  if(viewerMode==="preview"&&window.hljs&&window.hljs.getLanguage(ext))code.innerHTML=window.hljs.highlight(file.content,{language:ext,ignoreIllegals:true}).value;
+  if(viewerMode==="preview"&&(ext==="md"||ext==="markdown")){
+    body.classList.add("doc");body.innerHTML='<article class="vpage">'+renderMarkdown(file.content)+'</article>';await highlightMarkdown(body);return;
+  }
+  if(viewerMode==="preview"&&(ext==="csv"||ext==="tsv")){renderDelimitedPreview(body,file.content,ext==="tsv"?"\t":",");return;}
+  let content=file.content||"";
+  if(viewerMode==="preview"&&ext==="json"){try{content=JSON.stringify(JSON.parse(content),null,2);}catch(error){}}
+  body.innerHTML="<pre><code></code></pre>";const code=body.querySelector("code");code.textContent=content;
+  try{await highlightCodeElement(code,name);}
+  catch(error){const notice=document.createElement("p");notice.className="preview-note";notice.textContent="Coloration syntaxique indisponible : "+error.message;body.prepend(notice);}
 }
 async function openViewer(c,name){
   if(!c.files?.[name])return;viewing={c,name};viewerMode="preview";$("vname").textContent=name.split("/").pop();
-  $("vtabs").hidden=!(c.files[name].kind==="text"&&["html","svg"].includes(fileExt(name)));
+  $("vtabs").hidden=c.files[name].kind!=="text";
   document.querySelectorAll("#vtabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===viewerMode));
   $("viewer").classList.add("show");icons();
   try{await paintViewer();}catch(error){$("vbody").textContent="Aperçu impossible : "+error.message;}
