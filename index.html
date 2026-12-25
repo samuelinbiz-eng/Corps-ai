@@ -445,6 +445,13 @@ textarea::placeholder{color:var(--muted)}
 .auth-provider{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:1px solid rgba(127,127,127,.25);border-radius:14px;background:var(--panel);font-weight:600;text-align:left}
 .auth-provider:hover{background:var(--hover)}
 .auth-logo{display:block;width:25px;height:25px;flex:none;object-fit:contain}
+.auth-divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px}
+.auth-divider:before,.auth-divider:after{content:"";height:1px;flex:1;background:rgba(127,127,127,.25)}
+.auth-email{display:grid;gap:7px}
+.auth-email label{font-size:13px;font-weight:600}
+#auth-email{width:100%;padding:11px 12px;border:1px solid rgba(127,127,127,.25);border-radius:12px;background:var(--panel);color:var(--text);font:inherit}
+#authemailbtn{width:100%}
+#authemailstatus{color:var(--muted);font-size:12px}
 #autherror{color:#dc2626;font-size:13px}
 </style>
 </head>
@@ -545,6 +552,13 @@ textarea::placeholder{color:var(--muted)}
       <button class="auth-provider google" id="authgoogle" type="button"><img class="auth-logo" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" aria-hidden="true">Continuer avec Google</button>
       <button class="auth-provider yahoo" id="authyahoo" type="button"><img class="auth-logo" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/yahoo.svg" alt="" aria-hidden="true">Continuer avec Yahoo</button>
       <button class="auth-provider microsoft" id="authmicrosoft" type="button"><img class="auth-logo" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/microsoft.svg" alt="" aria-hidden="true">Continuer avec Microsoft</button>
+      <div class="auth-divider" id="authdivider">ou par e-mail</div>
+      <div class="auth-email">
+        <label for="auth-email">Adresse e-mail</label>
+        <input id="auth-email" type="email" autocomplete="email" placeholder="toi@exemple.com">
+        <button class="btn main-btn" id="authemailbtn" type="button">Envoyer un lien de connexion</button>
+        <p id="authemailstatus" role="status" aria-live="polite"></p>
+      </div>
       <button class="btn" id="authlogout" type="button" hidden>Se déconnecter</button>
       <p id="autherror" role="alert" hidden></p>
     </div>
@@ -556,6 +570,8 @@ textarea::placeholder{color:var(--muted)}
 
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/11.10.0/firebase-storage-compat.js"></script>
 <script>
 const PROVIDERS = {
   coarena:{label:"CoArena",base:"https://coarena.ai/api/v1",filter:ids=>{const g=ids.filter(i=>/gpt/i.test(i));return g.length?g:ids;}},
@@ -570,7 +586,10 @@ const store = {
 const cleanKey = () => (apiKey || "").trim();
 const baseURL = () => PROVIDERS[provider].base;
 const modelStorageKey = name => "model_" + name;
-function saveModel(){ if(model) store.set(modelStorageKey(provider), model); }
+function preferenceStorageKey(name){return user?.uid?"account_"+user.uid+"_"+name:name;}
+function getPreference(name){return store.get(preferenceStorageKey(name));}
+function setPreference(name,value){store.set(preferenceStorageKey(name),value);if(user?.uid)queueCloudSync();}
+function saveModel(){ if(model) setPreference(modelStorageKey(provider), model); }
 const authHeaders = (json = true) => {
   const key = cleanKey();
   return {
@@ -581,6 +600,9 @@ const authHeaders = (json = true) => {
 
 let chats = [], projects = [], current = null, pending = [], busy = false, ctrl = null, eph = false;
 let selectedProjectId = null, newChatProjectId = null;
+let firebaseDb=null,firebaseStorage=null,activeCloudUid=null,cloudReadyUid=null,cloudSyncTimer=null,cloudSyncRunning=false,cloudSyncQueued=false,cloudGeneration=0;
+let cloudChatIds=new Set(),cloudChatPaths=new Map(),cloudChatSnapshots=new Map(),cloudProjectIds=new Set(),cloudProjectSnapshots=new Map(),cloudPreferencesSnapshot=null,cloudPendingDeletes=new Set();
+const attachmentUploads=new WeakMap();
 let provider = ["coarena","openrouter","groq"].includes(store.get("provider")) ? store.get("provider") : "coarena";
 let models = [], model = store.get(modelStorageKey(provider)) || (provider === "coarena" ? store.get("model") : "") || "";
 let apiKey = (store.get(provider + "_key") || "").trim();
@@ -659,8 +681,173 @@ function modelLogo(id){
   return logo;
 }
 function save(){
+  if(user?.uid){
+    if(cloudReadyUid===user.uid)queueCloudSync();
+    return;
+  }
   store.set("chats", JSON.stringify(chats.filter(c=>!c.eph).map(c=>({...c, msgs:c.msgs.map(({imgs,...m})=>m)}))));
   store.set("projects",JSON.stringify(projects));
+}
+function accountCollection(uid,name){return firebaseDb.collection("users").doc(uid).collection(name);}
+function accountChatPath(uid,id){return "users/"+uid+"/chats/"+encodeURIComponent(String(id))+".json";}
+function resetCloudTracking(){
+  cloudGeneration++;cloudSyncQueued=false;
+  cloudChatIds=new Set();cloudChatPaths=new Map();cloudChatSnapshots=new Map();
+  cloudProjectIds=new Set();cloudProjectSnapshots=new Map();cloudPreferencesSnapshot=null;cloudPendingDeletes=new Set();
+}
+function cloudAttachmentPaths(serialized,uid){
+  const chat=JSON.parse(serialized),prefix="users/"+uid+"/attachments/";
+  if(!Array.isArray(chat.msgs))throw new Error("Les pièces jointes cloud sont illisibles.");
+  return chat.msgs.flatMap(message=>Array.isArray(message.attachmentPaths)?message.attachmentPaths.map(item=>item?.path):[]).filter(path=>{
+    if(typeof path!=="string"||!path.startsWith(prefix))throw new Error("Chemin de pièce jointe cloud invalide.");
+    return true;
+  });
+}
+async function prepareCloudChat(uid,chat){
+  const cloudChat={...chat,msgs:[]},committed=[];
+  for(const message of chat.msgs){
+    const uploads=attachmentUploads.get(message)||[],paths=Array.isArray(message.attachmentPaths)?[...message.attachmentPaths]:[];
+    for(const upload of uploads){
+      if(upload.image)continue;
+      if(!upload.path){
+        const token=window.crypto?.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2);
+        const path="users/"+uid+"/attachments/"+encodeURIComponent(String(chat.id))+"/"+token+"-"+encodeURIComponent(upload.name);
+        await firebaseStorage.ref(path).put(upload.file,{contentType:upload.file.type||"application/octet-stream"});
+        upload.path=path;
+      }
+      if(!paths.some(item=>item.path===upload.path))paths.push({name:upload.name,path:upload.path,mimeType:upload.file.type||"application/octet-stream",size:upload.file.size});
+    }
+    const storedMessage={...message};
+    if(paths.length)storedMessage.attachmentPaths=paths;
+    cloudChat.msgs.push(storedMessage);
+    if(uploads.length)committed.push({message,paths});
+  }
+  return{
+    serialized:JSON.stringify(cloudChat),
+    commit(){for(const item of committed){item.message.attachmentPaths=item.paths;attachmentUploads.delete(item.message);}}
+  };
+}
+async function deleteCloudObject(uid,path){
+  if(!path.startsWith("users/"+uid+"/"))throw new Error("Chemin de stockage hors du compte.");
+  try{await firebaseStorage.ref(path).delete();}
+  catch(error){if(error.code!=="storage/object-not-found")throw error;}
+}
+async function loadCloudData(uid){
+  const [chatDocs,projectDocs,settingsDoc]=await Promise.all([
+    accountCollection(uid,"chats").get(),
+    accountCollection(uid,"projects").get(),
+    accountCollection(uid,"settings").doc("preferences").get()
+  ]);
+  const loadedChats=[],chatPaths=new Map(),chatSnapshots=new Map();
+  for(const doc of chatDocs.docs){
+    const metadata=doc.data(),path=metadata.storagePath;
+    if(typeof path!=="string"||!path.startsWith("users/"+uid+"/chats/"))throw new Error("Chemin de données cloud invalide pour une discussion.");
+    const bytes=await firebaseStorage.ref(path).getBytes(100*1024*1024);
+    const serialized=new TextDecoder().decode(bytes),chat=JSON.parse(serialized);
+    if(!chat||!Array.isArray(chat.msgs))throw new Error("Données de discussion cloud illisibles.");
+    chat.id=Number.isFinite(Number(chat.id))?Number(chat.id):Number(doc.id);
+    chat.eph=false;chat.files=chat.files&&typeof chat.files==="object"?chat.files:{};
+    loadedChats.push(chat);chatPaths.set(doc.id,path);chatSnapshots.set(doc.id,serialized);
+  }
+  const loadedProjects=projectDocs.docs.map(doc=>{
+    const project=doc.data();delete project.updatedAt;project.id=Number(project.id??doc.id);return project;
+  }).filter(project=>Number.isFinite(project.id)&&typeof project.name==="string");
+  const preferences=settingsDoc.exists?settingsDoc.data():null;
+  if(preferences)delete preferences.updatedAt;
+  return{
+    chats:loadedChats.sort((a,b)=>(b.ts||0)-(a.ts||0)),
+    projects:loadedProjects,
+    preferences,
+    chatPaths,
+    chatSnapshots,
+    chatIds:new Set(chatDocs.docs.map(doc=>doc.id)),
+    projectSnapshots:new Map(loadedProjects.map(project=>[String(project.id),JSON.stringify(project)])),
+    projectIds:new Set(loadedProjects.map(project=>String(project.id))),
+    preferencesSnapshot:preferences?JSON.stringify(preferences):null
+  };
+}
+function queueCloudSync(delay=700){
+  if(!user?.uid||cloudReadyUid!==user.uid||!firebaseDb||!firebaseStorage)return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer=setTimeout(()=>runCloudSync().catch(error=>{
+    console.error("Firebase cloud sync failed",error);
+    showToast("Synchronisation impossible : "+(error.message||"erreur Firebase"));
+  }),delay);
+}
+async function runCloudSync(){
+  if(cloudSyncRunning){cloudSyncQueued=true;return;}
+  const uid=user?.uid;
+  if(!uid||cloudReadyUid!==uid||!firebaseDb||!firebaseStorage)return;
+  cloudSyncRunning=true;const generation=cloudGeneration;
+  try{
+    const chatsCollection=accountCollection(uid,"chats"),currentIds=new Set(),attachmentCleanupCandidates=new Set();
+    for(const chat of chats.filter(item=>!item.eph)){
+      const id=String(chat.id),path=accountChatPath(uid,id);
+      currentIds.add(id);
+      const prepared=await prepareCloudChat(uid,chat),oldSnapshot=cloudChatSnapshots.get(id);
+      if(generation!==cloudGeneration)return;
+      if(oldSnapshot===prepared.serialized)continue;
+      await firebaseStorage.ref(path).putString(prepared.serialized,firebase.storage.StringFormat.RAW,{contentType:"application/json"});
+      if(generation!==cloudGeneration)return;
+      await chatsCollection.doc(id).set({
+        id:chat.id,title:String(chat.title||"").slice(0,200),ts:Number(chat.ts)||Date.now(),
+        projectId:chat.projectId??null,pin:!!chat.pin,storagePath:path,
+        updatedAt:firebase.firestore.FieldValue.serverTimestamp()
+      });
+      if(generation!==cloudGeneration)return;
+      prepared.commit();
+      if(oldSnapshot)cloudAttachmentPaths(oldSnapshot,uid).filter(oldPath=>!cloudAttachmentPaths(prepared.serialized,uid).includes(oldPath)).forEach(oldPath=>attachmentCleanupCandidates.add(oldPath));
+      cloudChatIds.add(id);cloudChatPaths.set(id,path);cloudChatSnapshots.set(id,prepared.serialized);
+    }
+    for(const id of [...cloudChatIds]){
+      if(currentIds.has(id))continue;
+      const path=cloudChatPaths.get(id);
+      if(path)cloudPendingDeletes.add(path);
+      const oldSnapshot=cloudChatSnapshots.get(id);
+      if(oldSnapshot)cloudAttachmentPaths(oldSnapshot,uid).forEach(oldPath=>attachmentCleanupCandidates.add(oldPath));
+      await chatsCollection.doc(id).delete();
+      if(generation!==cloudGeneration)return;
+      cloudChatIds.delete(id);cloudChatPaths.delete(id);cloudChatSnapshots.delete(id);
+    }
+    const projectsCollection=accountCollection(uid,"projects"),currentProjectIds=new Set();
+    for(const project of projects){
+      const id=String(project.id),serialized=JSON.stringify(project);
+      currentProjectIds.add(id);
+      if(cloudProjectSnapshots.get(id)===serialized)continue;
+      await projectsCollection.doc(id).set({...project,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      if(generation!==cloudGeneration)return;
+      cloudProjectIds.add(id);cloudProjectSnapshots.set(id,serialized);
+    }
+    for(const id of [...cloudProjectIds]){
+      if(currentProjectIds.has(id))continue;
+      await projectsCollection.doc(id).delete();
+      if(generation!==cloudGeneration)return;
+      cloudProjectIds.delete(id);cloudProjectSnapshots.delete(id);
+    }
+    const preferences={provider,model,theme:store.get(preferenceStorageKey("theme"))||"system"};
+    const serializedPreferences=JSON.stringify(preferences);
+    if(cloudPreferencesSnapshot!==serializedPreferences){
+      await accountCollection(uid,"settings").doc("preferences").set({...preferences,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      if(generation!==cloudGeneration)return;
+      cloudPreferencesSnapshot=serializedPreferences;
+    }
+    const referencedPaths=new Set();
+    chats.forEach(chat=>(chat.msgs||[]).forEach(message=>(Array.isArray(message.attachmentPaths)?message.attachmentPaths:[]).forEach(item=>referencedPaths.add(item.path))));
+    cloudChatSnapshots.forEach(snapshot=>cloudAttachmentPaths(snapshot,uid).forEach(path=>referencedPaths.add(path)));
+    attachmentCleanupCandidates.forEach(path=>{if(!referencedPaths.has(path))cloudPendingDeletes.add(path);});
+    for(const path of [...cloudPendingDeletes]){
+      await deleteCloudObject(uid,path);
+      if(generation!==cloudGeneration)return;
+      cloudPendingDeletes.delete(path);
+    }
+    if(store.get("corpsai_guest_data_migration_pending")===uid){
+      store.set("corpsai_guest_data_claimed",uid);
+      store.set("corpsai_guest_data_migration_pending","");
+    }
+  }finally{
+    cloudSyncRunning=false;
+    if(cloudSyncQueued){cloudSyncQueued=false;queueCloudSync(0);}
+  }
 }
 
 let modalDone = null, modalOpt = null;
@@ -668,7 +855,7 @@ function modal(o){
   return new Promise(res=>{
     $("dt").textContent = o.title; $("dp").textContent = o.text || ""; $("dp").hidden = !o.text;
     const i = $("di"), ta = $("dta");
-    $("authpanel").hidden = true; $("autherror").hidden = true; $("autherror").textContent = "";
+    $("authpanel").hidden = true; $("autherror").hidden = true; $("autherror").textContent = ""; $("authemailstatus").textContent = "";
     i.hidden = !o.input || !!o.multi;
     ta.hidden = !o.multi;
     i.type = o.type || "text";
@@ -787,9 +974,10 @@ function renderModels(){
   });
 }
 function changeProvider(){
-  store.set("provider", provider);
+  setPreference("provider", provider);
   apiKey = (store.get(provider + "_key") || "").trim();
-  model = store.get(modelStorageKey(provider)) || (provider === "coarena" ? store.get("model") : "") || "";
+  const savedModel=getPreference(modelStorageKey(provider));
+  model = savedModel!==null?savedModel:(!user&&provider==="coarena"?store.get("model"):"")||"";
   models = []; modelNames = {};
   $("provider").value = provider;
   $("keybtn").title = "Clé API " + PROVIDERS[provider].label;
@@ -1302,7 +1490,7 @@ const loadScript = src => new Promise((ok,ko)=>{ const s=document.createElement(
 const asDataURL = f => new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=ko; r.readAsDataURL(f); });
 async function readFile(f){
   const n = f.name.toLowerCase();
-  if(f.type.startsWith("image/")){ if(f.size > 5*1024*1024) throw new Error("image trop lourde (5 Mo max)"); return {name:f.name, image:await asDataURL(f)}; }
+  if(f.type.startsWith("image/")){ if(f.size > 5*1024*1024) throw new Error("image trop lourde (5 Mo max)"); return {name:f.name, image:await asDataURL(f), raw:f}; }
   let text = "";
   if(n.endsWith(".pdf")){
     if(!window.pdfjsLib){ await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"); pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
@@ -1312,7 +1500,7 @@ async function readFile(f){
     if(!window.mammoth) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js");
     text = (await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;
   }else text = await f.text();
-  return {name:f.name, text:text.slice(0,60000)};
+  return {name:f.name, text:text.slice(0,60000), raw:f};
 }
 $("clip").onclick = ()=>$("file").click();
 $("file").onchange = async e=>{
@@ -1347,8 +1535,11 @@ function send(text, from){
   const files = pending; pending = []; renderAttach();
   let c = cur();
   if(!c){ c={id:nextId++, title:eph?"Chat éphémère":(text||files[0]?.name||"Discussion").slice(0,40), ts:Date.now(), msgs:[], eph, projectId:newChatProjectId};chats.push(c);current=c.id;newChatProjectId=null; }
-  c.msgs.push({r:"user", t:text, files:files.map(f=>f.name), docs:files.filter(f=>f.text).map(f=>`[Fichier : ${f.name}]\n${f.text}`).join("\n\n"), imgs:files.filter(f=>f.image).map(f=>f.image)});
-  c.ts = Date.now(); renderList(); renderThread();
+  const message={r:"user",t:text,files:files.map(f=>f.name),docs:files.filter(f=>f.text).map(f=>`[Fichier : ${f.name}]\n${f.text}`).join("\n\n"),imgs:files.filter(f=>f.image).map(f=>f.image)};
+  const uploads=files.filter(file=>file.raw).map(file=>({file:file.raw,name:file.name,image:!!file.image}));
+  if(uploads.length)attachmentUploads.set(message,uploads);
+  c.msgs.push(message);
+  c.ts = Date.now();save();renderList();renderThread();
   const lu = $("thread").querySelector(".msg.user:last-child"); if(lu && text) lu.classList.add("hide");
   fly(text, from); generate(c);
 }
@@ -1814,14 +2005,20 @@ $("more").onclick = e=>{ e.stopPropagation(); chatMenu(e.currentTarget); };
 $("close").onclick = ()=>{ document.body.classList.remove("menu-open"); document.body.classList.add("collapsed"); };
 $("open").onclick = ()=>{ if(innerWidth <= 760){ document.body.classList.remove("collapsed"); document.body.classList.add("menu-open"); }else{ document.body.classList.remove("collapsed"); document.body.classList.remove("menu-open"); } };
 $("scrim").onclick = ()=>document.body.classList.remove("menu-open");
-$("theme").onclick = ()=>{ const r = document.documentElement; const dark = r.dataset.theme ? r.dataset.theme==="dark" : matchMedia("(prefers-color-scheme: dark)").matches; r.dataset.theme = dark ? "light" : "dark"; };
+function applyThemePreference(theme){
+  if(theme==="dark"||theme==="light")document.documentElement.dataset.theme=theme;
+  else document.documentElement.removeAttribute("data-theme");
+}
+function setThemePreference(theme){applyThemePreference(theme);setPreference("theme",theme);}
+$("theme").onclick = ()=>{ const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme==="dark" : matchMedia("(prefers-color-scheme: dark)").matches; setThemePreference(dark?"light":"dark"); };
 const comp = document.querySelector(".composer"), mainEl = document.querySelector(".main");
 new ResizeObserver(()=>mainEl.style.setProperty("--comp",(comp.offsetHeight+28)+"px")).observe(comp);
 
 function showToast(msg){ const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._t); t._t = setTimeout(()=>t.classList.remove("show"), 2200); }
 
 const firebaseConfig={apiKey:"AIzaSyB1O9mP7pXSXPqcBCTqYr82A94hmRwMP1A",authDomain:"corpsai.firebaseapp.com",projectId:"corpsai",storageBucket:"corpsai.firebasestorage.app",messagingSenderId:"203234968917",appId:"1:203234968917:web:14039dc5a9ee8b6fdcdbdc",measurementId:"G-BVPR6E5W7Q"};
-let user=null,firebaseAuth=null,authInitError=null,authReady=Promise.resolve();
+const emailLinkStorageKey="corpsai_email_for_signin";
+let user=null,firebaseAuth=null,authInitError=null,authReady=Promise.resolve(),emailLinkMode=false;
 function renderUser(){
   const u=$("userinfo"),name=user?.displayName||user?.email?.split("@")[0]||"Utilisateur";
   const avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=user?Array.from(name)[0].toUpperCase():"?";
@@ -1837,36 +2034,134 @@ function authErrorMessage(error){
     "auth/popup-blocked":"La fenêtre de connexion a été bloquée. Autorise les fenêtres pop-up puis réessaie.",
     "auth/popup-closed-by-user":"La connexion a été annulée.",
     "auth/network-request-failed":"Connexion réseau impossible. Vérifie ta connexion puis réessaie.",
-    "auth/operation-not-supported-in-this-environment":"Ouvre l’application depuis localhost ou un site HTTPS pour utiliser la connexion."
+    "auth/operation-not-supported-in-this-environment":"Ouvre l’application depuis localhost ou un site HTTPS pour utiliser la connexion.",
+    "auth/invalid-email":"Cette adresse e-mail n’est pas valide.",
+    "auth/missing-email":"Saisis ton adresse e-mail pour continuer.",
+    "auth/expired-action-code":"Ce lien de connexion a expiré. Demande-en un nouveau.",
+    "auth/invalid-action-code":"Ce lien est invalide ou a déjà été utilisé. Demande-en un nouveau.",
+    "auth/unauthorized-continue-uri":"L’adresse de retour n’est pas autorisée dans Firebase Authentication.",
+    "auth/invalid-continue-uri":"L’adresse de retour fournie à Firebase est invalide."
   };
   return messages[error?.code]||("Connexion impossible : "+(error?.message||error?.code||"erreur inconnue"));
+}
+function readGuestState(){
+  let guestChats=[],guestProjects=[];
+  try{guestChats=JSON.parse(store.get("chats")||"[]");}catch(error){console.error("Local chat data could not be read",error);}
+  try{const saved=JSON.parse(store.get("projects")||"[]");guestProjects=Array.isArray(saved)?saved:[];}catch(error){console.error("Local project data could not be read",error);}
+  return{chats:guestChats.filter(chat=>!chat.eph),projects:guestProjects};
+}
+function readGuestPreferences(){
+  const guestProvider=store.get("provider");
+  const selectedProvider=["coarena","openrouter","groq"].includes(guestProvider)?guestProvider:"coarena";
+  return{provider:selectedProvider,model:store.get(modelStorageKey(selectedProvider))||(selectedProvider==="coarena"?store.get("model"):"")||"",theme:store.get("theme")||"system"};
+}
+function applyAccountPreferences(preferences){
+  provider=["coarena","openrouter","groq"].includes(preferences?.provider)?preferences.provider:"coarena";
+  model=String(preferences?.model||"");
+  setPreference("provider",provider);
+  store.set(preferenceStorageKey(modelStorageKey(provider)),model);
+  const theme=["dark","light"].includes(preferences?.theme)?preferences.theme:"system";
+  store.set(preferenceStorageKey("theme"),theme);
+  applyThemePreference(theme);
+  changeProvider();
+}
+function restoreGuestData(){
+  const guest=readGuestState();chats=guest.chats;projects=guest.projects;
+  nextId=chats.reduce((max,chat)=>Math.max(max,Number(chat.id)||0),0)+1;
+  nextProjectId=projects.reduce((max,project)=>Math.max(max,Number(project.id)||0),0)+1;
+  current=null;eph=false;selectedProjectId=null;
+  applyAccountPreferences(readGuestPreferences());
+  renderList();renderThread();renderProjects();
+}
+async function handleAuthState(account){
+  const uid=account?.uid||null,previousUid=activeCloudUid;
+  user=account;renderUser();
+  if(!uid){
+    if(previousUid){
+      clearTimeout(cloudSyncTimer);cloudReadyUid=null;activeCloudUid=null;resetCloudTracking();
+      restoreGuestData();showToast("Déconnecté · données locales restaurées");
+    }
+    return;
+  }
+  if(previousUid===uid&&cloudReadyUid===uid)return;
+  if(previousUid!==uid){clearTimeout(cloudSyncTimer);cloudReadyUid=null;resetCloudTracking();current=null;eph=false;}
+  activeCloudUid=uid;
+  const guest=previousUid?readGuestState():{chats:chats.filter(chat=>!chat.eph).slice(),projects:projects.slice()};
+  const guestPreferences=previousUid?readGuestPreferences():{provider,model,theme:store.get("theme")||"system"};
+  try{
+    const cloud=await loadCloudData(uid);
+    if(user?.uid!==uid)return;
+    cloudChatIds=cloud.chatIds;cloudChatPaths=cloud.chatPaths;cloudChatSnapshots=cloud.chatSnapshots;
+    cloudProjectIds=cloud.projectIds;cloudProjectSnapshots=cloud.projectSnapshots;cloudPreferencesSnapshot=cloud.preferencesSnapshot;
+    const claimKey="corpsai_guest_data_claimed",pendingKey="corpsai_guest_data_migration_pending";
+    const claim=store.get(claimKey),pendingMigration=store.get(pendingKey),resumeMigration=pendingMigration===uid;
+    const hasGuestData=guest.chats.length>0||guest.projects.length>0;
+    const importGuest=resumeMigration||(!claim&&!pendingMigration&&!cloud.chats.length&&!cloud.projects.length&&hasGuestData);
+    if(importGuest){
+      const mergedChats=new Map(cloud.chats.map(chat=>[String(chat.id),chat]));
+      guest.chats.forEach(chat=>{if(!mergedChats.has(String(chat.id)))mergedChats.set(String(chat.id),chat);});
+      const mergedProjects=new Map(cloud.projects.map(project=>[String(project.id),project]));
+      guest.projects.forEach(project=>{if(!mergedProjects.has(String(project.id)))mergedProjects.set(String(project.id),project);});
+      chats=[...mergedChats.values()];projects=[...mergedProjects.values()];
+      if(!resumeMigration)store.set(pendingKey,uid);
+    }else{
+      chats=cloud.chats;projects=cloud.projects;
+      if(!claim&&!pendingMigration)store.set(claimKey,uid);
+    }
+    nextId=chats.reduce((max,chat)=>Math.max(max,Number(chat.id)||0),0)+1;
+    nextProjectId=projects.reduce((max,project)=>Math.max(max,Number(project.id)||0),0)+1;
+    current=null;selectedProjectId=null;
+    applyAccountPreferences(cloud.preferences||guestPreferences);
+    cloudReadyUid=uid;
+    renderList();renderThread();renderProjects();
+    if(importGuest||!cloud.preferences)queueCloudSync(0);
+    showToast("Données de ton compte chargées");
+  }catch(error){
+    console.error("Firebase account data could not be loaded",error);
+    cloudReadyUid=null;chats=[];projects=[];current=null;selectedProjectId=null;
+    renderList();renderThread();renderProjects();
+    showToast("Chargement du compte impossible : "+(error.message||"erreur Firebase"));
+  }
 }
 try{
   if(window.firebase?.auth){
     if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
     firebaseAuth=firebase.auth();
+    firebaseDb=firebase.firestore();firebaseStorage=firebase.storage();
     authReady=new Promise(resolve=>{
-      firebaseAuth.onAuthStateChanged(account=>{user=account;renderUser();resolve();},error=>{authInitError=error;console.error("Firebase Auth state error",error);resolve();});
+      let firstState=true;
+      firebaseAuth.onAuthStateChanged(async account=>{
+        try{await handleAuthState(account);}
+        catch(error){authInitError=error;console.error("Firebase Auth state error",error);}
+        if(firstState){firstState=false;resolve();}
+      },error=>{authInitError=error;console.error("Firebase Auth state error",error);if(firstState){firstState=false;resolve();}});
     });
   }else authInitError=new Error("Le SDK Firebase Auth ne s’est pas chargé.");
 }catch(error){authInitError=error;console.error("Firebase Auth initialization failed",error);}
+const savedTheme=store.get("theme");if(savedTheme)applyThemePreference(savedTheme);
 renderUser();
 async function openAuth(){
   if(firebaseAuth)await authReady;
   const signedIn=!!firebaseAuth?.currentUser;
-  const close=modal({title:"Compte",text:signedIn?"Connecté en tant que "+(firebaseAuth.currentUser.displayName||firebaseAuth.currentUser.email):"Inscris-toi ou connecte-toi avec un fournisseur.",info:true,ok:"Fermer"});
+  const close=modal({title:"Compte",text:signedIn?"Connecté en tant que "+(firebaseAuth.currentUser.displayName||firebaseAuth.currentUser.email)+". Discussions, projets, fichiers et préférences sont sauvegardés dans ton compte; les clés API restent sur cet appareil.":emailLinkMode?"Confirme la même adresse e-mail que celle à laquelle le lien a été envoyé.":"Inscris-toi ou connecte-toi avec un fournisseur, sans mot de passe par e-mail.",info:true,ok:"Fermer"});
   $("authpanel").hidden=false;
   $("authlogout").hidden=!signedIn;
-  ["authgoogle","authyahoo","authmicrosoft"].forEach(id=>$(id).hidden=signedIn);
+  ["authgoogle","authyahoo","authmicrosoft","authdivider"].forEach(id=>$(id).hidden=signedIn||emailLinkMode);
+  $("auth-email").hidden=signedIn;
+  $("authemailbtn").hidden=signedIn;
+  $("authemailbtn").textContent=emailLinkMode?"Confirmer la connexion":"Envoyer un lien de connexion";
+  $("auth-email").value=store.get(emailLinkStorageKey)||"";
   if(!firebaseAuth)setAuthError(authErrorMessage(authInitError));
   return close;
 }
+function supportsAuthOrigin(){
+  if(location.protocol==="https:"||["localhost","127.0.0.1"].includes(location.hostname))return true;
+  setAuthError("La connexion nécessite un site HTTPS autorisé ou localhost en développement. Le fichier local (file://) ne peut pas se connecter.");
+  return false;
+}
 async function signInWithProvider(name){
   if(!firebaseAuth){setAuthError(authErrorMessage(authInitError));return;}
-  if(location.protocol!=="https:"&&!["localhost","127.0.0.1"].includes(location.hostname)){
-    setAuthError("La connexion OAuth nécessite un site HTTPS autorisé ou localhost en développement. Le fichier local (file://) ne peut pas se connecter.");
-    return;
-  }
+  if(!supportsAuthOrigin())return;
   const buttons=["authgoogle","authyahoo","authmicrosoft"].map(id=>$(id));
   buttons.forEach(button=>button.disabled=true);
   $("autherror").hidden=true;
@@ -1884,14 +2179,54 @@ async function signInWithProvider(name){
   }catch(error){console.error("Firebase sign-in failed",error);setAuthError(authErrorMessage(error));}
   finally{buttons.forEach(button=>button.disabled=false);}
 }
+async function completeEmailLinkSignIn(email){
+  if(!firebaseAuth||!firebaseAuth.isSignInWithEmailLink(location.href)){setAuthError("Aucun lien de connexion par e-mail valide n’a été détecté.");return;}
+  const address=String(email||"").trim();
+  if(!address){setAuthError("Saisis l’adresse e-mail à laquelle le lien a été envoyé.");return;}
+  try{
+    await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    await firebaseAuth.signInWithEmailLink(address,location.href);
+    store.set(emailLinkStorageKey,"");
+    emailLinkMode=false;
+    const url=new URL(location.href);
+    ["apiKey","oobCode","mode","lang","continueUrl"].forEach(key=>url.searchParams.delete(key));
+    history.replaceState(null,"",url.pathname+url.search+url.hash);
+    if(modalDone)modalDone(true);
+    showToast("Connexion réussie");
+  }catch(error){console.error("Firebase email-link sign-in failed",error);setAuthError(authErrorMessage(error));}
+}
+async function sendEmailSignInLink(){
+  const input=$("auth-email"),button=$("authemailbtn"),email=input.value.trim();
+  if(!firebaseAuth){setAuthError(authErrorMessage(authInitError));return;}
+  if(!supportsAuthOrigin())return;
+  if(!email||!input.checkValidity()){input.reportValidity();return;}
+  if(emailLinkMode){await completeEmailLinkSignIn(email);return;}
+  button.disabled=true;$("autherror").hidden=true;$("authemailstatus").textContent="";
+  try{
+    await firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    await firebaseAuth.sendSignInLinkToEmail(email,{url:location.origin+location.pathname,handleCodeInApp:true});
+    store.set(emailLinkStorageKey,email);
+    $("authemailstatus").textContent="Lien envoyé à "+email+". Ouvre-le pour te connecter; la première connexion crée ton compte.";
+  }catch(error){console.error("Firebase email-link request failed",error);setAuthError(authErrorMessage(error));}
+  finally{button.disabled=false;}
+}
 $("authgoogle").onclick=()=>signInWithProvider("google");
 $("authyahoo").onclick=()=>signInWithProvider("yahoo");
 $("authmicrosoft").onclick=()=>signInWithProvider("microsoft");
+$("authemailbtn").onclick=sendEmailSignInLink;
+$("auth-email").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();sendEmailSignInLink();}});
+$("auth-email").value=store.get(emailLinkStorageKey)||"";
 $("authlogout").onclick=async()=>{
   try{await firebaseAuth.signOut();if(modalDone)modalDone(true);showToast("Déconnexion réussie");}
   catch(error){console.error("Firebase sign-out failed",error);setAuthError(authErrorMessage(error));}
 };
 $("authbtn").onclick=openAuth;
+if(firebaseAuth&&firebaseAuth.isSignInWithEmailLink(location.href)){
+  emailLinkMode=true;
+  const email=store.get(emailLinkStorageKey);
+  if(email)completeEmailLinkSignIn(email);
+  else openAuth().then(()=>{$("authemailstatus").textContent="Saisis la même adresse e-mail pour terminer la connexion.";});
+}
 
 const PLANS_DATA = [
   {id:"gratuit", name:"Essai gratuit", price:"0 FCFA", sub:"14 jours", features:["20 000 crédits / 2,5 h","4 modèles","1 000 tokens max"]},
@@ -1957,7 +2292,6 @@ async function openTarifs(){
   $("dp").querySelectorAll(".choose").forEach(btn=>{
     btn.onclick = ()=>{
       const id = btn.closest(".plan").dataset.id;
-      if(user){ user.plan = id; store.set("user", JSON.stringify(user)); }
       showToast("Plan sélectionné : "+cards.find(p=>p.id===id).name);
       closePricing();
     };
