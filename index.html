@@ -230,6 +230,8 @@ textarea::placeholder{color:var(--muted)}
 .arch.show{opacity:1;visibility:visible;transform:none;transition:opacity .25s,transform .3s}
 .arch-head{display:flex;align-items:center;gap:10px;padding:14px 18px}
 .arch-head h2{font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#globalsearch .arch-head{display:grid;grid-template-columns:auto minmax(0,1fr)}
+#globalsearch .arch-head .arch-search{grid-column:1/-1;max-width:none;margin:0}
 .arch-search{background:var(--panel);margin:0 0 0 auto;flex:1;max-width:280px}
 .arch-body{flex:1;overflow:auto;padding:8px 20px 28px;max-width:840px;width:100%;margin:0 auto}
 .arch-group{margin-bottom:20px}
@@ -253,6 +255,13 @@ textarea::placeholder{color:var(--muted)}
 .project-chat-open>i{color:var(--muted);flex:none}
 .project-chat-open span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-indicator{width:15px;height:15px;color:var(--muted);flex:none}
+.global-result{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border-radius:16px}
+.global-result:hover{background:var(--panel)}
+.global-result .ico{width:38px;height:38px;border-radius:12px;background:var(--panel);display:grid;place-items:center;color:var(--muted);flex:none}
+.global-result .ico svg.lucide{width:19px;height:19px}
+.global-result .result-copy{display:flex;flex-direction:column;min-width:0;gap:2px}
+.global-result .result-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.global-result .result-detail{font-size:12px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .fcard{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:20px;padding:10px;max-width:460px;cursor:pointer}
 .fcard:hover{background:var(--hover)}
 .fcard .ico{width:48px;height:48px;border-radius:14px;background:var(--bubble);display:grid;place-items:center;flex:none}
@@ -443,6 +452,7 @@ textarea::placeholder{color:var(--muted)}
       <span class="brand">Corps IA</span>
       <button class="icon-btn" id="close" aria-label="Masquer le panneau"><i data-lucide="x"></i></button>
     </div>
+    <button class="arch-btn" id="searchbtn" type="button"><i data-lucide="search"></i>Recherche globale</button>
     <button class="arch-btn project-btn" id="projectsbtn" type="button"><i data-lucide="folder-kanban"></i>Projets</button>
     <button class="arch-btn" id="archbtn" type="button"><i data-lucide="archive"></i>Archives</button>
     <button class="new" id="new"><i data-lucide="plus"></i>Nouvelle discussion</button>
@@ -502,6 +512,14 @@ textarea::placeholder{color:var(--muted)}
         </div>
       </div>
       <div class="arch-body" id="projectbody"></div>
+    </section>
+    <section class="arch" id="globalsearch" aria-label="Recherche globale">
+      <div class="arch-head">
+        <button class="icon-btn" id="globalclose" type="button" aria-label="Fermer la recherche"><i data-lucide="arrow-left"></i></button>
+        <h2>Recherche globale</h2>
+        <label class="search arch-search"><i data-lucide="search"></i><input id="globalq" type="search" placeholder="Discussions, fichiers, mots…" autocomplete="off"></label>
+      </div>
+      <div class="arch-body" id="globalbody"></div>
     </section>
   </main>
 </div>
@@ -909,8 +927,90 @@ function renderProjects(){
   }
   icons();
 }
-function openProjects(){document.body.classList.remove("menu-open");closeArchives();closeViewer();selectedProjectId=null;renderProjects();$("projects").classList.add("show");}
+function openProjects(){document.body.classList.remove("menu-open");closeArchives();closeGlobalSearch();closeViewer();selectedProjectId=null;renderProjects();$("projects").classList.add("show");}
 function closeProjects(){$("projects").classList.remove("show");selectedProjectId=null;}
+function searchContains(value,query){return String(value||"").toLocaleLowerCase().includes(query);}
+function searchExcerpt(value,query){
+  const text=String(value||"").replace(/\s+/g," ").trim(),index=text.toLocaleLowerCase().indexOf(query);
+  if(index<0)return text.slice(0,160);
+  const start=Math.max(0,index-65),end=Math.min(text.length,index+query.length+95);
+  return (start?"…":"")+text.slice(start,end)+(end<text.length?"…":"");
+}
+function globalSearchResult(icon,title,detail,action){
+  const button=document.createElement("button");button.type="button";button.className="global-result";
+  button.innerHTML='<span class="ico"><i data-lucide="'+icon+'"></i></span><span class="result-copy"><span class="result-title"></span><span class="result-detail"></span></span>';
+  button.querySelector(".result-title").textContent=title;button.querySelector(".result-detail").textContent=detail;
+  button.onclick=action;return button;
+}
+function addGlobalSearchGroup(body,title,results){
+  if(!results.length)return;
+  const group=document.createElement("section");group.className="arch-group";
+  const heading=document.createElement("div");heading.className="arch-title";heading.textContent=title;group.appendChild(heading);
+  results.forEach(result=>group.appendChild(globalSearchResult(result.icon,result.title,result.detail,result.action)));
+  body.appendChild(group);
+}
+async function openSearchChat(chat,messageIndex=null,fileName=null){
+  if(busy)return;
+  closeGlobalSearch();await openChat(chat.id);
+  if(current!==chat.id)return;
+  if(fileName&&chat.files?.[fileName]){await openViewer(chat,fileName);return;}
+  if(messageIndex!==null){const message=$("thread").querySelector('.msg[data-i="'+messageIndex+'"]');if(message)message.scrollIntoView({block:"center"});}
+}
+function openSearchProject(project){
+  closeGlobalSearch();closeArchives();closeViewer();document.body.classList.remove("menu-open");
+  selectedProjectId=project.id;renderProjects();$("projects").classList.add("show");
+}
+function renderGlobalSearch(){
+  const query=$("globalq").value.trim().toLocaleLowerCase(),body=$("globalbody");body.innerHTML="";
+  if(!query){body.innerHTML='<div class="empty"><h1>Recherche globale</h1><p>Recherche dans les discussions, les messages, les fichiers joints ou créés, ainsi que dans les projets.</p></div>';return;}
+  const discussions=[],messages=[],files=[],projectResults=[];
+  const recent=[...chats].filter(chat=>!chat.eph).sort((a,b)=>b.ts-a.ts);
+  recent.forEach(chat=>{
+    const project=projectForChat(chat),projectLabel=project?"Projet : "+project.name:"Discussion";
+    if(searchContains(chat.title,query)&&discussions.length<60){
+      discussions.push({icon:"message-circle",title:chat.title,detail:projectLabel,action:()=>openSearchChat(chat)});
+    }
+    chat.msgs.forEach((message,index)=>{
+      const text=[message.t,message.docs].filter(Boolean).join("\n");
+      if(searchContains(text,query)&&messages.length<80){
+        const role=message.r==="user"?"Moi":"IA";
+        messages.push({icon:"message-square-text",title:chat.title,detail:role+" · "+searchExcerpt(text,query),action:()=>openSearchChat(chat,index)});
+      }
+      const attachmentNames=Array.isArray(message.files)?message.files:[];
+      attachmentNames.forEach(name=>{
+        if(searchContains(name,query)&&files.length<100){
+          files.push({icon:"paperclip",title:name,detail:chat.title+" · Pièce jointe",action:()=>openSearchChat(chat,index)});
+        }
+      });
+      if(message.docs&&searchContains(message.docs,query)&&attachmentNames.length&&!attachmentNames.some(name=>searchContains(name,query))&&files.length<100){
+        files.push({icon:"file-text",title:attachmentNames.join(", "),detail:chat.title+" · Contenu d’une pièce jointe : "+searchExcerpt(message.docs,query),action:()=>openSearchChat(chat,index)});
+      }
+    });
+    Object.entries(chat.files||{}).forEach(([name,file])=>{
+      const content=fileText(file);
+      if((searchContains(name,query)||searchContains(content,query))&&files.length<100){
+        const detail=chat.title+" · "+(searchContains(name,query)?"Nom du fichier":"Contenu du fichier : "+searchExcerpt(content,query));
+        files.push({icon:iconForFile(name,file),title:name,detail,action:()=>openSearchChat(chat,null,name)});
+      }
+    });
+  });
+  projects.forEach(project=>{
+    if((searchContains(project.name,query)||searchContains(project.instructions,query))&&projectResults.length<60){
+      projectResults.push({icon:"folder-kanban",title:project.name,detail:searchContains(project.name,query)?"Projet":"Instruction : "+searchExcerpt(project.instructions,query),action:()=>openSearchProject(project)});
+    }
+  });
+  addGlobalSearchGroup(body,"Discussions",discussions);
+  addGlobalSearchGroup(body,"Messages",messages);
+  addGlobalSearchGroup(body,"Fichiers",files);
+  addGlobalSearchGroup(body,"Projets",projectResults);
+  if(!body.children.length)body.innerHTML='<div class="empty"><h1>Aucun résultat</h1><p>Essaie un autre mot, nom de fichier ou projet.</p></div>';
+  icons();
+}
+function openGlobalSearch(){
+  document.body.classList.remove("menu-open");closeArchives();closeProjects();closeViewer();
+  $("globalq").value="";renderGlobalSearch();$("globalsearch").classList.add("show");setTimeout(()=>$("globalq").focus(),50);
+}
+function closeGlobalSearch(){$("globalsearch").classList.remove("show");}
 function copyText(t){
   return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(()=>{
     const x=document.createElement("textarea"); x.value=t; document.body.appendChild(x); x.select(); try{document.execCommand("copy");}catch(e){} x.remove();
@@ -1169,8 +1269,8 @@ async function leaveEph(){
   if(eph && c && c.msgs.length && !await modal({title:"Quitter le chat éphémère ?", text:"Cette discussion sera supprimée.", ok:"Quitter", danger:true})) return false;
   if(c && c.eph) chats = chats.filter(x=>x.id!==c.id); eph = false; return true;
 }
-async function openChat(id){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeViewer(); if(cur() && cur().id===id) return; if(!await leaveEph()) return; newChatProjectId=null;current=id; renderList(); renderThread(); }
-async function fresh(projectId=null){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeViewer(); if(!await leaveEph()) return; current=null;newChatProjectId=projectId;pending=[];renderAttach();renderList();renderThread();$("input").focus(); }
+async function openChat(id){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeGlobalSearch(); closeViewer(); if(cur() && cur().id===id) return; if(!await leaveEph()) return; newChatProjectId=null;current=id; renderList(); renderThread(); }
+async function fresh(projectId=null){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeGlobalSearch(); closeViewer(); if(!await leaveEph()) return; current=null;newChatProjectId=projectId;pending=[];renderAttach();renderList();renderThread();$("input").focus(); }
 async function toggleEph(){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeViewer();newChatProjectId=null;if(eph){ await fresh(); return; } current=null; eph=true; pending=[]; renderAttach(); renderList(); renderThread(); $("input").focus(); }
 
 function regen(i){ if(busy) return; const c=cur(); c.msgs.splice(i); generate(c); }
@@ -1574,7 +1674,7 @@ function renderArchives(){
   if(!count)body.innerHTML='<div class="empty"><h1>'+(query?"Aucun résultat":"Aucun fichier")+'</h1><p>Les fichiers créés dans tes discussions apparaîtront ici.</p></div>';
   icons();
 }
-function openArchives(){document.body.classList.remove("menu-open");closeProjects();closeViewer();$("aq").value="";renderArchives();$("arch").classList.add("show");}
+function openArchives(){document.body.classList.remove("menu-open");closeProjects();closeGlobalSearch();closeViewer();$("aq").value="";renderArchives();$("arch").classList.add("show");}
 function closeArchives(){$("arch").classList.remove("show");}
 function filesMenu(button){
   const chat=cur(),menu=$("imenu"),names=Object.keys(chat?.files||{}).sort((a,b)=>(chat.files[b].ts||0)-(chat.files[a].ts||0));
@@ -1660,6 +1760,9 @@ $("form").addEventListener("submit", e=>{ e.preventDefault(); if(listening)recog
 
 $("keybtn").onclick = openKey;
 $("mic").onclick = toggleMic;
+$("searchbtn").onclick = openGlobalSearch;
+$("globalclose").onclick = closeGlobalSearch;
+$("globalq").oninput = renderGlobalSearch;
 $("projectsbtn").onclick = openProjects;
 $("projectcreate").onclick = ()=>createProject();
 $("projectback").onclick = ()=>{selectedProjectId=null;renderProjects();};
@@ -1685,7 +1788,7 @@ $("thread").addEventListener("click", e=>{
   if(!inActs && w.classList.contains("active")){ w.classList.remove("active"); return; }
   w.classList.add("active"); clearTimeout(actTimer); actTimer = setTimeout(()=>w.classList.remove("active"), 4500);
 });
-document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ $("menu").classList.remove("show"); $("imenu").classList.remove("show"); if(viewing)closeViewer();else if($("projects").classList.contains("show"))closeProjects();else if($("arch").classList.contains("show"))closeArchives(); if(modalDone) modalDone(null); }});
+document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ $("menu").classList.remove("show"); $("imenu").classList.remove("show"); if(viewing)closeViewer();else if($("globalsearch").classList.contains("show"))closeGlobalSearch();else if($("projects").classList.contains("show"))closeProjects();else if($("arch").classList.contains("show"))closeArchives(); if(modalDone) modalDone(null); }});
 $("reload").onclick = loadModels;
 $("new").onclick = fresh;
 $("newtop").onclick = ()=>{
