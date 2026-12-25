@@ -225,16 +225,34 @@ textarea::placeholder{color:var(--muted)}
 .field .icon-btn{width:44px;height:44px}
 .arch-btn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 16px;border-radius:999px;font-weight:600;margin-bottom:6px}
 .arch-btn:hover{background:var(--hover)}
+.project-btn{margin-bottom:0}
 .arch{position:absolute;inset:0;z-index:8;background:var(--bg);display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .25s,transform .3s,visibility 0s .3s}
 .arch.show{opacity:1;visibility:visible;transform:none;transition:opacity .25s,transform .3s}
 .arch-head{display:flex;align-items:center;gap:10px;padding:14px 18px}
-.arch-head h2{font-size:18px}
+.arch-head h2{font-size:18px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arch-search{background:var(--panel);margin:0 0 0 auto;flex:1;max-width:280px}
 .arch-body{flex:1;overflow:auto;padding:8px 20px 28px;max-width:840px;width:100%;margin:0 auto}
 .arch-group{margin-bottom:20px}
 .arch-title{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--muted);padding:6px 12px;border-radius:999px}
 .arch-title:hover{background:var(--panel);color:var(--text)}
 .arch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.project-head-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.project-head-actions .btn{padding:8px 12px;font-size:13px;white-space:nowrap}
+.project-card{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:18px;padding:12px;margin-bottom:9px}
+.project-card:hover{background:var(--hover)}
+.project-open{display:flex;align-items:center;gap:12px;text-align:left;flex:1;min-width:0}
+.project-open>i{color:var(--muted);flex:none}
+.project-info{display:flex;flex-direction:column;min-width:0}
+.project-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-summary{font-size:12px;color:var(--muted)}
+.project-actions{display:flex;align-items:center;gap:2px;flex:none}
+.project-actions .act{width:36px;height:36px}
+.project-note{padding:12px 16px;margin-bottom:12px;background:var(--panel);color:var(--muted);border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.project-chat{display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:16px;padding:8px 10px;margin-bottom:6px}
+.project-chat-open{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left}
+.project-chat-open>i{color:var(--muted);flex:none}
+.project-chat-open span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-indicator{width:15px;height:15px;color:var(--muted);flex:none}
 .fcard{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:20px;padding:10px;max-width:460px;cursor:pointer}
 .fcard:hover{background:var(--hover)}
 .fcard .ico{width:48px;height:48px;border-radius:14px;background:var(--bubble);display:grid;place-items:center;flex:none}
@@ -425,6 +443,7 @@ textarea::placeholder{color:var(--muted)}
       <span class="brand">Corps IA</span>
       <button class="icon-btn" id="close" aria-label="Masquer le panneau"><i data-lucide="x"></i></button>
     </div>
+    <button class="arch-btn project-btn" id="projectsbtn" type="button"><i data-lucide="folder-kanban"></i>Projets</button>
     <button class="arch-btn" id="archbtn" type="button"><i data-lucide="archive"></i>Archives</button>
     <button class="new" id="new"><i data-lucide="plus"></i>Nouvelle discussion</button>
     <label class="search"><i data-lucide="search"></i><input id="q" type="search" placeholder="Rechercher" autocomplete="off"></label>
@@ -472,6 +491,18 @@ textarea::placeholder{color:var(--muted)}
       <div class="arch-head"><button class="icon-btn" id="archclose" aria-label="Retour"><i data-lucide="arrow-left"></i></button><h2>Archives</h2><label class="search arch-search"><i data-lucide="search"></i><input id="aq" type="search" placeholder="Rechercher un fichier" autocomplete="off"></label></div>
       <div class="arch-body" id="archbody"></div>
     </section>
+    <section class="arch" id="projects" aria-label="Projets">
+      <div class="arch-head">
+        <button class="icon-btn" id="projectback" type="button" aria-label="Retour aux projets" hidden><i data-lucide="arrow-left"></i></button>
+        <h2 id="projecttitle">Projets</h2>
+        <div class="project-head-actions">
+          <button class="btn" id="projectinstructions" type="button" hidden>Instructions</button>
+          <button class="btn main-btn" id="projectnewchat" type="button" hidden>Nouvelle discussion</button>
+          <button class="btn main-btn" id="projectcreate" type="button">Nouveau projet</button>
+        </div>
+      </div>
+      <div class="arch-body" id="projectbody"></div>
+    </section>
   </main>
 </div>
 
@@ -516,12 +547,15 @@ const authHeaders = (json = true) => {
   };
 };
 
-let chats = [], current = null, pending = [], busy = false, ctrl = null, eph = false;
+let chats = [], projects = [], current = null, pending = [], busy = false, ctrl = null, eph = false;
+let selectedProjectId = null, newChatProjectId = null;
 let provider = ["coarena","openrouter","groq"].includes(store.get("provider")) ? store.get("provider") : "coarena";
 let models = [], model = store.get(modelStorageKey(provider)) || (provider === "coarena" ? store.get("model") : "") || "";
 let apiKey = (store.get(provider + "_key") || "").trim();
 try{ chats = JSON.parse(store.get("chats") || "[]"); }catch(e){ chats = []; }
+try{ const savedProjects=JSON.parse(store.get("projects")||"[]");projects=Array.isArray(savedProjects)?savedProjects.filter(p=>p&&Number.isInteger(Number(p.id))&&typeof p.name==="string"):[]; }catch(e){ projects=[]; }
 let nextId = chats.reduce((m,c)=>Math.max(m,c.id),0) + 1;
+let nextProjectId = projects.reduce((m,p)=>Math.max(m,Number(p.id)||0),0)+1;
 const cur = () => chats.find(x=>x.id===current);
 const icons = () => { if(window.lucide) lucide.createIcons(); };
 const modelLogoBrands = {
@@ -592,7 +626,10 @@ function modelLogo(id){
   }
   return logo;
 }
-function save(){ store.set("chats", JSON.stringify(chats.filter(c=>!c.eph).map(c=>({...c, msgs:c.msgs.map(({imgs,...m})=>m)})))); }
+function save(){
+  store.set("chats", JSON.stringify(chats.filter(c=>!c.eph).map(c=>({...c, msgs:c.msgs.map(({imgs,...m})=>m)}))));
+  store.set("projects",JSON.stringify(projects));
+}
 
 let modalDone = null, modalOpt = null;
 function modal(o){
@@ -746,7 +783,9 @@ function renderList(){
     const b = document.createElement("div");
     b.className = "item"+(c.id===current?" active":""); b.tabIndex = 0; b.setAttribute("role","button");
     b.style.animationDelay = Math.min(idx * 28, 220) + "ms"; idx++;
-    b.innerHTML = '<span></span>'+(c.pin?'<i data-lucide="pin" class="pin"></i>':'')+'<button class="more" aria-label="Options"><i data-lucide="ellipsis"></i></button>';
+    const project=projects.find(p=>Number(p.id)===Number(c.projectId));
+    b.innerHTML = (project?'<i data-lucide="folder" class="project-indicator"></i>':'')+'<span></span>'+(c.pin?'<i data-lucide="pin" class="pin"></i>':'')+'<button class="more" aria-label="Options"><i data-lucide="ellipsis"></i></button>';
+    if(project)b.querySelector(".project-indicator").title=project.name;
     b.querySelector("span").textContent = c.title;
     b.onclick = ()=>openChat(c.id);
     b.onkeydown = e=>{ if(e.key==="Enter" && e.target===b) openChat(c.id); };
@@ -761,6 +800,7 @@ function itemMenu(c, btn){
   m._for = btn; m.innerHTML = ""; m.classList.remove("alt"); m.style.minWidth = "";
   [[c.pin?"pin-off":"pin", c.pin?"Désépingler":"Épingler", ()=>{ c.pin=!c.pin; save(); renderList(); }],
    ["pencil","Renommer", async ()=>{ const v=await modal({title:"Renommer la discussion", input:true, value:c.title, ok:"Enregistrer"}); if(v){ c.title=v; save(); renderList(); } }],
+   ["folder",c.projectId?"Déplacer vers un projet":"Ranger dans un projet", ()=>showProjectPicker(c,btn)],
    ["trash-2","Supprimer", ()=>removeChat(c), true]
   ].forEach(([ic,label,fn,red])=>{
     const b = document.createElement("button"); b.type="button"; if(red) b.className="red";
@@ -774,6 +814,103 @@ function itemMenu(c, btn){
   m.style.left = Math.max(10, r.right-190)+"px";
   m.classList.add("show");
 }
+const projectForChat=c=>projects.find(project=>Number(project.id)===Number(c.projectId));
+function projectChatCount(project){return chats.filter(chat=>!chat.eph&&Number(chat.projectId)===Number(project.id)).length;}
+function projectButton(label,icon,action,style="act"){
+  const button=document.createElement("button");button.type="button";button.className=style;button.title=label;button.setAttribute("aria-label",label);
+  button.innerHTML='<i data-lucide="'+icon+'"></i>';button.onclick=event=>{event.stopPropagation();action();};return button;
+}
+async function createProject(openDetail=true){
+  const value=await modal({title:"Nouveau projet",text:"Les discussions du projet partageront ses instructions.",input:true,placeholder:"Nom du projet",ok:"Créer"});
+  if(value===null)return null;
+  const name=value.trim().slice(0,60);
+  if(!name){showToast("Saisis un nom pour le projet.");return null;}
+  if(projects.some(project=>project.name.toLocaleLowerCase()===name.toLocaleLowerCase())){showToast("Un projet porte déjà ce nom.");return null;}
+  const project={id:nextProjectId++,name,instructions:"",ts:Date.now()};
+  projects.unshift(project);selectedProjectId=openDetail?project.id:null;save();renderProjects();renderList();return project;
+}
+async function renameProject(project){
+  const value=await modal({title:"Renommer le projet",input:true,value:project.name,ok:"Enregistrer"});
+  if(value===null)return;
+  const name=value.trim().slice(0,60);
+  if(!name){showToast("Le nom du projet ne peut pas être vide.");return;}
+  if(projects.some(other=>other.id!==project.id&&other.name.toLocaleLowerCase()===name.toLocaleLowerCase())){showToast("Un projet porte déjà ce nom.");return;}
+  project.name=name;save();renderProjects();
+}
+async function editProjectInstructions(project){
+  const value=await modal({title:"Instructions communes — "+project.name,text:"Ces consignes seront ajoutées à chaque discussion de ce projet.",multi:true,value:project.instructions||"",ok:"Enregistrer"});
+  if(value===null)return;
+  project.instructions=value;save();renderProjects();showToast("Instructions du projet enregistrées.");
+}
+async function deleteProject(project){
+  if(!await modal({title:"Supprimer le projet ?",text:"Les discussions resteront dans l’historique, mais ne seront plus rattachées à ce projet.",ok:"Supprimer",danger:true}))return;
+  projects=projects.filter(item=>item.id!==project.id);
+  chats.forEach(chat=>{if(Number(chat.projectId)===Number(project.id))delete chat.projectId;});
+  selectedProjectId=null;save();renderProjects();renderList();
+}
+function openProject(project){
+  selectedProjectId=project.id;renderProjects();
+}
+function showProjectPicker(chat,anchor){
+  const menu=$("imenu");$("menu").classList.remove("show");menu.innerHTML="";menu.classList.add("alt");menu.style.minWidth="250px";
+  const title=document.createElement("div");title.className="none";title.textContent="Ranger la discussion dans";menu.appendChild(title);
+  projects.forEach(project=>{
+    const button=document.createElement("button");button.type="button";
+    button.innerHTML='<i data-lucide="'+(Number(chat.projectId)===Number(project.id)?"folder-check":"folder")+'"></i><span></span>';
+    button.querySelector("span").textContent=project.name;
+    button.onclick=event=>{event.stopPropagation();chat.projectId=project.id;save();renderList();menu.classList.remove("show");showToast("Discussion rangée dans « "+project.name+" ».");};
+    menu.appendChild(button);
+  });
+  if(chat.projectId){
+    const remove=projectButton("Retirer du projet","folder-minus",()=>{delete chat.projectId;save();renderList();menu.classList.remove("show");showToast("Discussion retirée du projet.");});
+    remove.classList.add("gap");menu.appendChild(remove);
+  }
+  const create=document.createElement("button");create.type="button";create.className="gap";create.innerHTML='<i data-lucide="plus"></i>Nouveau projet';
+  create.onclick=async event=>{event.stopPropagation();menu.classList.remove("show");const project=await createProject(false);if(project){chat.projectId=project.id;save();renderList();showToast("Discussion rangée dans « "+project.name+" ».");}};
+  menu.appendChild(create);
+  icons();const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(10,Math.min(rect.right-250,innerWidth-260))+"px";menu.style.top=Math.max(10,Math.min(rect.bottom+6,innerHeight-menu.offsetHeight-10))+"px";menu.classList.add("show");
+}
+function renderProjects(){
+  const selected=projects.find(project=>Number(project.id)===Number(selectedProjectId));
+  const body=$("projectbody");
+  $("projectback").hidden=!selected;$("projecttitle").textContent=selected?selected.name:"Projets";
+  $("projectcreate").hidden=!!selected;$("projectinstructions").hidden=!selected;
+  $("projectnewchat").hidden=!selected;
+  body.innerHTML="";
+  if(selected){
+    const note=document.createElement("div");note.className="project-note";
+    note.textContent=selected.instructions||"Aucune instruction commune. Ajoute-en pour les appliquer à toutes les discussions de ce projet.";
+    body.appendChild(note);
+    const related=chats.filter(chat=>!chat.eph&&Number(chat.projectId)===Number(selected.id)).sort((a,b)=>b.ts-a.ts);
+    if(!related.length){const empty=document.createElement("div");empty.className="empty";empty.innerHTML="<h1>Aucune discussion</h1><p>Crée une discussion ici : elle sera automatiquement rattachée au projet.</p>";body.appendChild(empty);}
+    related.forEach(chat=>{
+      const row=document.createElement("div");row.className="project-chat";
+      const open=document.createElement("button");open.type="button";open.className="project-chat-open";open.innerHTML='<i data-lucide="message-circle"></i><span></span>';
+      open.querySelector("span").textContent=chat.title;open.title=chat.title;open.onclick=()=>openChat(chat.id);row.appendChild(open);
+      row.appendChild(projectButton("Retirer du projet","folder-minus",()=>{delete chat.projectId;save();renderProjects();renderList();},"act"));
+      body.appendChild(row);
+    });
+  }else if(!projects.length){
+    const empty=document.createElement("div");empty.className="empty";empty.innerHTML="<h1>Aucun projet</h1><p>Crée un projet pour regrouper ses discussions et partager des instructions communes.</p>";
+    const create=document.createElement("button");create.type="button";create.className="btn main-btn";create.textContent="Créer un projet";create.onclick=()=>createProject();empty.appendChild(create);body.appendChild(empty);
+  }else{
+    projects.forEach(project=>{
+      const card=document.createElement("div");card.className="project-card";
+      const open=document.createElement("button");open.type="button";open.className="project-open";open.innerHTML='<i data-lucide="folder-kanban"></i><span class="project-info"><span class="project-name"></span><span class="project-summary"></span></span>';
+      open.querySelector(".project-name").textContent=project.name;
+      const count=projectChatCount(project);open.querySelector(".project-summary").textContent=count+" discussion"+(count===1?"":"s")+(project.instructions?" · instructions communes":"");
+      open.onclick=()=>openProject(project);card.appendChild(open);
+      const actions=document.createElement("div");actions.className="project-actions";
+      actions.appendChild(projectButton("Modifier les instructions","sliders-horizontal",()=>editProjectInstructions(project)));
+      actions.appendChild(projectButton("Renommer","pencil",()=>renameProject(project)));
+      actions.appendChild(projectButton("Supprimer","trash-2",()=>deleteProject(project)));
+      card.appendChild(actions);body.appendChild(card);
+    });
+  }
+  icons();
+}
+function openProjects(){document.body.classList.remove("menu-open");closeArchives();closeViewer();selectedProjectId=null;renderProjects();$("projects").classList.add("show");}
+function closeProjects(){$("projects").classList.remove("show");selectedProjectId=null;}
 function copyText(t){
   return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(()=>{
     const x=document.createElement("textarea"); x.value=t; document.body.appendChild(x); x.select(); try{document.execCommand("copy");}catch(e){} x.remove();
@@ -817,6 +954,7 @@ function chatMenu(btn){
     if(!c.eph){
       items.push([c.pin?"pin-off":"pin", c.pin?"Désépingler":"Épingler", ()=>{ c.pin=!c.pin; save(); renderList(); }]);
       items.push(["pencil","Renommer", async ()=>{ const v=await modal({title:"Renommer la discussion", input:true, value:c.title, ok:"Enregistrer"}); if(v){ c.title=v; save(); renderList(); } }]);
+      items.push(["folder",c.projectId?"Déplacer vers un projet":"Ranger dans un projet", ()=>showProjectPicker(c,btn)]);
       if(c.msgs.length) items.push(["sparkles","Titre automatique", ()=>autoTitle(c)]);
     }
     items.push(["sliders-horizontal","Instructions", async ()=>{
@@ -1031,9 +1169,9 @@ async function leaveEph(){
   if(eph && c && c.msgs.length && !await modal({title:"Quitter le chat éphémère ?", text:"Cette discussion sera supprimée.", ok:"Quitter", danger:true})) return false;
   if(c && c.eph) chats = chats.filter(x=>x.id!==c.id); eph = false; return true;
 }
-async function openChat(id){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeViewer(); if(cur() && cur().id===id) return; if(!await leaveEph()) return; current=id; renderList(); renderThread(); }
-async function fresh(){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeViewer(); if(!await leaveEph()) return; current=null; pending=[]; renderAttach(); renderList(); renderThread(); $("input").focus(); }
-async function toggleEph(){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeViewer(); if(eph){ await fresh(); return; } current=null; eph=true; pending=[]; renderAttach(); renderList(); renderThread(); $("input").focus(); }
+async function openChat(id){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeViewer(); if(cur() && cur().id===id) return; if(!await leaveEph()) return; newChatProjectId=null;current=id; renderList(); renderThread(); }
+async function fresh(projectId=null){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeViewer(); if(!await leaveEph()) return; current=null;newChatProjectId=projectId;pending=[];renderAttach();renderList();renderThread();$("input").focus(); }
+async function toggleEph(){ if(busy) return; document.body.classList.remove("menu-open"); closeArchives(); closeProjects(); closeViewer();newChatProjectId=null;if(eph){ await fresh(); return; } current=null; eph=true; pending=[]; renderAttach(); renderList(); renderThread(); $("input").focus(); }
 
 function regen(i){ if(busy) return; const c=cur(); c.msgs.splice(i); generate(c); }
 function editMsg(i){
@@ -1093,7 +1231,7 @@ function setBusy(b){ busy = b; $("send").innerHTML = '<i data-lucide="'+(b?"squa
 function send(text, from){
   const files = pending; pending = []; renderAttach();
   let c = cur();
-  if(!c){ c={id:nextId++, title:eph?"Chat éphémère":(text||files[0]?.name||"Discussion").slice(0,40), ts:Date.now(), msgs:[], eph}; chats.push(c); current=c.id; }
+  if(!c){ c={id:nextId++, title:eph?"Chat éphémère":(text||files[0]?.name||"Discussion").slice(0,40), ts:Date.now(), msgs:[], eph, projectId:newChatProjectId};chats.push(c);current=c.id;newChatProjectId=null; }
   c.msgs.push({r:"user", t:text, files:files.map(f=>f.name), docs:files.filter(f=>f.text).map(f=>`[Fichier : ${f.name}]\n${f.text}`).join("\n\n"), imgs:files.filter(f=>f.image).map(f=>f.image)});
   c.ts = Date.now(); renderList(); renderThread();
   const lu = $("thread").querySelector(".msg.user:last-child"); if(lu && text) lu.classList.add("hide");
@@ -1123,7 +1261,9 @@ async function generate(c){
       setStatus("Réflexion…"); partial=""; textEl=null;
       const history=c.msgs.filter(m=>!m.err).map(m=>({role:m.r==="user"?"user":"assistant",content:m.r==="user"?apiContent(m):(m.t||"")+(m.parts||[]).filter(p=>p.k==="file").map(p=>"\n[Fichier livré : "+p.name+"]").join("")}));
       const files=Object.keys(c.files).map(n=>"- "+n+" ("+c.files[n].kind+", "+fileSize(c.files[n])+" caractères)").join("\n")||"aucun";
-      const messages=[{role:"system",content:SYSTEM_PROMPT+(c.sys?"\n\nInstructions pour cette discussion :\n"+c.sys:"")+"\n\nFichiers disponibles :\n"+files},...history,...loop];
+      const project=projectForChat(c);
+      const projectContext=project?"\n\nProjet de travail : "+project.name+(project.instructions?"\n\nInstructions communes du projet :\n"+project.instructions:""):"";
+      const messages=[{role:"system",content:SYSTEM_PROMPT+projectContext+(c.sys?"\n\nInstructions pour cette discussion :\n"+c.sys:"")+"\n\nFichiers disponibles :\n"+files},...history,...loop];
       const toolSupportKey="notools:"+provider+":"+model;
       const allowTools=!store.get(toolSupportKey);
       let result;
@@ -1434,7 +1574,7 @@ function renderArchives(){
   if(!count)body.innerHTML='<div class="empty"><h1>'+(query?"Aucun résultat":"Aucun fichier")+'</h1><p>Les fichiers créés dans tes discussions apparaîtront ici.</p></div>';
   icons();
 }
-function openArchives(){document.body.classList.remove("menu-open");closeViewer();$("aq").value="";renderArchives();$("arch").classList.add("show");}
+function openArchives(){document.body.classList.remove("menu-open");closeProjects();closeViewer();$("aq").value="";renderArchives();$("arch").classList.add("show");}
 function closeArchives(){$("arch").classList.remove("show");}
 function filesMenu(button){
   const chat=cur(),menu=$("imenu"),names=Object.keys(chat?.files||{}).sort((a,b)=>(chat.files[b].ts||0)-(chat.files[a].ts||0));
@@ -1520,6 +1660,11 @@ $("form").addEventListener("submit", e=>{ e.preventDefault(); if(listening)recog
 
 $("keybtn").onclick = openKey;
 $("mic").onclick = toggleMic;
+$("projectsbtn").onclick = openProjects;
+$("projectcreate").onclick = ()=>createProject();
+$("projectback").onclick = ()=>{selectedProjectId=null;renderProjects();};
+$("projectinstructions").onclick = ()=>{const project=projects.find(item=>Number(item.id)===Number(selectedProjectId));if(project)editProjectInstructions(project);};
+$("projectnewchat").onclick = ()=>{if(selectedProjectId!==null)fresh(selectedProjectId);};
 $("archbtn").onclick = openArchives;
 $("archclose").onclick = closeArchives;
 $("aq").oninput = renderArchives;
@@ -1540,7 +1685,7 @@ $("thread").addEventListener("click", e=>{
   if(!inActs && w.classList.contains("active")){ w.classList.remove("active"); return; }
   w.classList.add("active"); clearTimeout(actTimer); actTimer = setTimeout(()=>w.classList.remove("active"), 4500);
 });
-document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ $("menu").classList.remove("show"); $("imenu").classList.remove("show"); if(viewing)closeViewer();else if($("arch").classList.contains("show"))closeArchives(); if(modalDone) modalDone(null); }});
+document.addEventListener("keydown", e=>{ if(e.key==="Escape"){ $("menu").classList.remove("show"); $("imenu").classList.remove("show"); if(viewing)closeViewer();else if($("projects").classList.contains("show"))closeProjects();else if($("arch").classList.contains("show"))closeArchives(); if(modalDone) modalDone(null); }});
 $("reload").onclick = loadModels;
 $("new").onclick = fresh;
 $("newtop").onclick = ()=>{
