@@ -444,10 +444,7 @@ textarea::placeholder{color:var(--muted)}
 .auth-panel{display:grid;gap:8px;margin:12px 0}
 .auth-provider{display:flex;align-items:center;gap:10px;width:100%;padding:11px 14px;border:1px solid rgba(127,127,127,.25);border-radius:14px;background:var(--panel);font-weight:600;text-align:left}
 .auth-provider:hover{background:var(--hover)}
-.auth-provider-mark{display:grid;place-items:center;width:25px;height:25px;flex:none;border-radius:7px;background:var(--hover);font-size:14px;font-weight:800}
-.auth-provider.google .auth-provider-mark{color:#4285f4}
-.auth-provider.yahoo .auth-provider-mark{color:#6001d2}
-.auth-provider.microsoft .auth-provider-mark{color:#00a4ef}
+.auth-logo{display:block;width:25px;height:25px;flex:none;object-fit:contain}
 #autherror{color:#dc2626;font-size:13px}
 </style>
 </head>
@@ -545,9 +542,9 @@ textarea::placeholder{color:var(--muted)}
     <input id="di">
     <textarea id="dta" hidden></textarea>
     <div class="auth-panel" id="authpanel" hidden>
-      <button class="auth-provider google" id="authgoogle" type="button"><span class="auth-provider-mark" aria-hidden="true">G</span>Continuer avec Google</button>
-      <button class="auth-provider yahoo" id="authyahoo" type="button"><span class="auth-provider-mark" aria-hidden="true">Y</span>Continuer avec Yahoo</button>
-      <button class="auth-provider microsoft" id="authmicrosoft" type="button"><span class="auth-provider-mark" aria-hidden="true">M</span>Continuer avec Microsoft</button>
+      <button class="auth-provider google" id="authgoogle" type="button"><img class="auth-logo" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" aria-hidden="true">Continuer avec Google</button>
+      <button class="auth-provider yahoo" id="authyahoo" type="button"><img class="auth-logo" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/yahoo.svg" alt="" aria-hidden="true">Continuer avec Yahoo</button>
+      <button class="auth-provider microsoft" id="authmicrosoft" type="button"><img class="auth-logo" src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/microsoft.svg" alt="" aria-hidden="true">Continuer avec Microsoft</button>
       <button class="btn" id="authlogout" type="button" hidden>Se déconnecter</button>
       <p id="autherror" role="alert" hidden></p>
     </div>
